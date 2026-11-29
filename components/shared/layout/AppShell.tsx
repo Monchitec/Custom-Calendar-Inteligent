@@ -21,6 +21,7 @@ import { useClock } from "@/hooks/useClock";
 import { cn } from "@/lib/cn";
 import { clampDayOfMonth, formatShortDate, toMonthKey } from "@/lib/dates";
 import { getBillOccurrenceKey, getBillStatus } from "@/lib/recurrence";
+import { UserAccountMenu } from "@/components/auth/UserAccountMenu";
 import { ActiveReminderToast } from "./ActiveReminderToast";
 import { NotificationPopover } from "./NotificationPopover";
 import { QuickAddModal } from "./QuickAddModal";
@@ -90,6 +91,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return 0;
   };
 
+  if (pathname.startsWith("/login")) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="bg-background text-foreground flex min-h-screen w-full">
       {/* Sidebar Rail compacto estilo Dragon Touch (como en Imagen 2: ícono + etiqueta limpia, sin robar ancho) */}
@@ -146,24 +151,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Botón rápido Modo Claro / Oscuro */}
-        <button
-          type="button"
-          onClick={toggleMode}
-          aria-label="Cambiar modo claro u oscuro"
-          title={
-            config.mode === "dark"
-              ? "Cambiar a modo claro"
-              : "Cambiar a modo oscuro"
-          }
-          className="border-border bg-card text-foreground hover:bg-card-hover mt-auto flex h-11 w-14 cursor-pointer flex-col items-center justify-center rounded-2xl border transition-colors"
-        >
-          {config.mode === "dark" ? (
-            <Sun className="text-warning h-4 w-4" />
-          ) : (
-            <Moon className="text-primary h-4 w-4" />
-          )}
-        </button>
+        {/* Cuenta de usuario y Modo Claro / Oscuro */}
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <UserAccountMenu />
+          <button
+            type="button"
+            onClick={toggleMode}
+            aria-label="Cambiar modo claro u oscuro"
+            title={
+              config.mode === "dark"
+                ? "Cambiar a modo claro"
+                : "Cambiar a modo oscuro"
+            }
+            className="border-border bg-card text-foreground hover:bg-card-hover flex h-11 w-14 cursor-pointer flex-col items-center justify-center rounded-2xl border transition-colors"
+          >
+            {config.mode === "dark" ? (
+              <Sun className="text-warning h-4 w-4" />
+            ) : (
+              <Moon className="text-primary h-4 w-4" />
+            )}
+          </button>
+        </div>
       </aside>
 
       {/* Área principal */}

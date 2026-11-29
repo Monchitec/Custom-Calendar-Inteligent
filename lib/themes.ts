@@ -62,35 +62,35 @@ export const DENSITY_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  {
-    id: "compact",
-    label: "Compacto",
-    description: "Más eventos visibles en pantallas de escritorio.",
-  },
-  {
-    id: "comfortable",
-    label: "Equilibrado",
-    description: "Balance ideal para laptop, monitor o tablet.",
-  },
-  {
-    id: "wall",
-    label: 'Pantalla 21.5"',
-    description: "Texto y botones amplios tipo Dragon Touch de pared.",
-  },
-];
+    {
+      id: "compact",
+      label: "Compacto",
+      description: "Más eventos visibles en pantallas de escritorio.",
+    },
+    {
+      id: "comfortable",
+      label: "Equilibrado",
+      description: "Balance ideal para laptop, monitor o tablet.",
+    },
+    {
+      id: "wall",
+      label: 'Pantalla 21.5"',
+      description: "Texto y botones amplios tipo Dragon Touch de pared.",
+    },
+  ];
 
 export const CUSTOM_COLOR_SLOTS: Array<{
   slot: ProfileColorSlot;
   label: string;
 }> = [
-  { slot: "cat-1", label: "Acento 1" },
-  { slot: "cat-2", label: "Acento 2" },
-  { slot: "cat-3", label: "Acento 3" },
-  { slot: "cat-4", label: "Acento 4" },
-  { slot: "cat-5", label: "Acento 5" },
-  { slot: "cat-6", label: "Acento 6" },
-  { slot: "cat-7", label: "Acento 7" },
-];
+    { slot: "cat-1", label: "Acento 1" },
+    { slot: "cat-2", label: "Acento 2" },
+    { slot: "cat-3", label: "Acento 3" },
+    { slot: "cat-4", label: "Acento 4" },
+    { slot: "cat-5", label: "Acento 5" },
+    { slot: "cat-6", label: "Acento 6" },
+    { slot: "cat-7", label: "Acento 7" },
+  ];
 
 export interface ProfileSlotClassSet {
   pill: string;
