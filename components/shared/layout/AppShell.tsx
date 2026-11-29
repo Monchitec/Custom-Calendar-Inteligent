@@ -91,7 +91,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return 0;
   };
 
-  if (pathname.startsWith("/login")) {
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/privacidad") ||
+    pathname.startsWith("/terminos")
+  ) {
     return <>{children}</>;
   }
 

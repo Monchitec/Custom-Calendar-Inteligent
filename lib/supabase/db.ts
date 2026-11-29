@@ -11,7 +11,14 @@ import type { CalendarStoreState } from "@/lib/defaultData";
 import { DEFAULT_PREFERENCES } from "@/lib/defaultData";
 import { getSupabaseBrowserClient } from "./client";
 
-const SETTINGS_ID = "default";
+async function getAuthContext() {
+  const client = getSupabaseBrowserClient();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  const userId = data.session?.user?.id ?? null;
+  if (!userId) return null;
+  return { client, userId };
+}
 
 // ============================================================================
 // MAPPERS (snake_case en PostgreSQL <-> camelCase en TypeScript)
@@ -259,8 +266,9 @@ function fromNotificationRow(r: Record<string, unknown>): NotificationItem {
 // ============================================================================
 
 export async function fetchAllCalendarTables(): Promise<CalendarStoreState | null> {
-  const client = getSupabaseBrowserClient();
-  if (!client) return null;
+  const auth = await getAuthContext();
+  if (!auth) return null;
+  const { client, userId } = auth;
 
   const [profRes, evtRes, tskRes, chkRes, billRes, almRes, ntfRes, setRes] =
     await Promise.all([
@@ -287,7 +295,7 @@ export async function fetchAllCalendarTables(): Promise<CalendarStoreState | nul
       client
         .from("app_settings")
         .select("*")
-        .eq("id", SETTINGS_ID)
+        .eq("id", userId)
         .maybeSingle(),
     ]);
 
@@ -335,30 +343,53 @@ export async function fetchAllCalendarTables(): Promise<CalendarStoreState | nul
 export async function seedAllCalendarTables(
   initial: CalendarStoreState,
 ): Promise<void> {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
+  const auth = await getAuthContext();
+  if (!auth) return;
+  const { client, userId } = auth;
 
   await Promise.all([
     initial.profiles.length > 0 &&
       client
         .from("profiles")
-        .upsert(initial.profiles.map((p, idx) => toProfileRow(p, idx))),
+        .upsert(
+          initial.profiles.map((p, idx) => ({
+            ...toProfileRow(p, idx),
+            user_id: userId,
+          })),
+        ),
     initial.events.length > 0 &&
-      client.from("events").upsert(initial.events.map(toEventRow)),
-    initial.tasks.length > 0 &&
-      client.from("tasks").upsert(initial.tasks.map(toTaskRow)),
-    initial.checklists.length > 0 &&
-      client.from("checklists").upsert(initial.checklists.map(toChecklistRow)),
-    initial.bills.length > 0 &&
-      client.from("bills").upsert(initial.bills.map(toBillRow)),
-    initial.alarms.length > 0 &&
-      client.from("alarms").upsert(initial.alarms.map(toAlarmRow)),
-    initial.notifications.length > 0 &&
       client
-        .from("notifications")
-        .upsert(initial.notifications.map(toNotificationRow)),
+        .from("events")
+        .upsert(initial.events.map((e) => ({ ...toEventRow(e), user_id: userId }))),
+    initial.tasks.length > 0 &&
+      client
+        .from("tasks")
+        .upsert(initial.tasks.map((t) => ({ ...toTaskRow(t), user_id: userId }))),
+    initial.checklists.length > 0 &&
+      client.from("checklists").upsert(
+        initial.checklists.map((cl) => ({
+          ...toChecklistRow(cl),
+          user_id: userId,
+        })),
+      ),
+    initial.bills.length > 0 &&
+      client
+        .from("bills")
+        .upsert(initial.bills.map((b) => ({ ...toBillRow(b), user_id: userId }))),
+    initial.alarms.length > 0 &&
+      client
+        .from("alarms")
+        .upsert(initial.alarms.map((a) => ({ ...toAlarmRow(a), user_id: userId }))),
+    initial.notifications.length > 0 &&
+      client.from("notifications").upsert(
+        initial.notifications.map((n) => ({
+          ...toNotificationRow(n),
+          user_id: userId,
+        })),
+      ),
     client.from("app_settings").upsert({
-      id: SETTINGS_ID,
+      id: userId,
+      user_id: userId,
       preferences: initial.preferences,
       show_bills_on_calendar: initial.showBillsOnCalendar,
       show_tasks_on_calendar: initial.showTasksOnCalendar,
@@ -368,13 +399,14 @@ export async function seedAllCalendarTables(
 }
 
 // ============================================================================
-// OPERACIONES GRANULARES POR TABLA (0 conflictos entre familiares)
+// OPERACIONES GRANULARES POR TABLA (aisladas por usuario vía RLS)
 // ============================================================================
 
 export async function dbUpsertProfile(profile: Profile, index = 0) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  const row = toProfileRow(profile, index);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  const { client, userId } = auth;
+  const row = { ...toProfileRow(profile, index), user_id: userId };
   const { error } = await client.from("profiles").upsert(row);
   if (!error) return;
 
@@ -399,15 +431,16 @@ export async function dbUpsertProfile(profile: Profile, index = 0) {
 }
 
 export async function dbDeleteProfile(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("profiles").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("profiles").delete().eq("id", id);
 }
 
 export async function dbUpsertEvent(event: CalendarEvent) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  const row = toEventRow(event);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  const { client, userId } = auth;
+  const row = { ...toEventRow(event), user_id: userId };
   const { error } = await client.from("events").upsert(row);
   if (!error) return;
 
@@ -425,39 +458,44 @@ export async function dbUpsertEvent(event: CalendarEvent) {
 }
 
 export async function dbDeleteEvent(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("events").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("events").delete().eq("id", id);
 }
 
 export async function dbUpsertTask(task: TaskItem) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("tasks").upsert(toTaskRow(task));
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client
+    .from("tasks")
+    .upsert({ ...toTaskRow(task), user_id: auth.userId });
 }
 
 export async function dbDeleteTask(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("tasks").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("tasks").delete().eq("id", id);
 }
 
 export async function dbUpsertChecklist(checklist: Checklist) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("checklists").upsert(toChecklistRow(checklist));
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client
+    .from("checklists")
+    .upsert({ ...toChecklistRow(checklist), user_id: auth.userId });
 }
 
 export async function dbDeleteChecklist(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("checklists").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("checklists").delete().eq("id", id);
 }
 
 export async function dbUpsertBill(bill: RecurringBill) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  const row = toBillRow(bill);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  const { client, userId } = auth;
+  const row = { ...toBillRow(bill), user_id: userId };
   const { error } = await client.from("bills").upsert(row);
   if (!error) return;
 
@@ -492,45 +530,52 @@ export async function dbUpsertBill(bill: RecurringBill) {
 }
 
 export async function dbDeleteBill(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("bills").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("bills").delete().eq("id", id);
 }
 
 export async function dbUpsertAlarm(alarm: AlarmItem) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("alarms").upsert(toAlarmRow(alarm));
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client
+    .from("alarms")
+    .upsert({ ...toAlarmRow(alarm), user_id: auth.userId });
 }
 
 export async function dbDeleteAlarm(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("alarms").delete().eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("alarms").delete().eq("id", id);
 }
 
 export async function dbInsertNotification(notif: NotificationItem) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("notifications").upsert(toNotificationRow(notif));
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client
+    .from("notifications")
+    .upsert({ ...toNotificationRow(notif), user_id: auth.userId });
 }
 
 export async function dbMarkNotificationRead(id: string) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("notifications").update({ read: true }).eq("id", id);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("notifications").update({ read: true }).eq("id", id);
 }
 
 export async function dbMarkAllNotificationsRead() {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("notifications").update({ read: true }).eq("read", false);
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client
+    .from("notifications")
+    .update({ read: true })
+    .eq("read", false);
 }
 
 export async function dbClearNotifications() {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
-  await client.from("notifications").delete().neq("id", "");
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("notifications").delete().neq("id", "");
 }
 
 export async function dbUpdateSettings(patch: {
@@ -539,10 +584,12 @@ export async function dbUpdateSettings(patch: {
   showBillsOnCalendar?: boolean;
   showTasksOnCalendar?: boolean;
 }) {
-  const client = getSupabaseBrowserClient();
-  if (!client) return;
+  const auth = await getAuthContext();
+  if (!auth) return;
+  const { client, userId } = auth;
   const payload: Record<string, unknown> = {
-    id: SETTINGS_ID,
+    id: userId,
+    user_id: userId,
     updated_at: new Date().toISOString(),
   };
   if (patch.preferences !== undefined) payload.preferences = patch.preferences;
@@ -557,19 +604,22 @@ export async function dbUpdateSettings(patch: {
 }
 
 export async function dbFetchTheme(): Promise<Partial<ThemeConfig> | null> {
-  const client = getSupabaseBrowserClient();
-  if (!client) return null;
-  const { data } = await client
+  const auth = await getAuthContext();
+  if (!auth) return null;
+  const { data } = await auth.client
     .from("app_settings")
     .select("theme")
-    .eq("id", SETTINGS_ID)
+    .eq("id", auth.userId)
     .maybeSingle();
   return (data as { theme?: Partial<ThemeConfig> } | null)?.theme ?? null;
 }
 
-export function subscribeToCalendarTables(onAnyChange: () => void): () => void {
+export function subscribeToCalendarTables(
+  userId: string,
+  onAnyChange: () => void,
+): () => void {
   const client = getSupabaseBrowserClient();
-  if (!client) return () => {};
+  if (!client || !userId) return () => {};
 
   const tables = [
     "profiles",
@@ -582,11 +632,16 @@ export function subscribeToCalendarTables(onAnyChange: () => void): () => void {
     "app_settings",
   ];
 
-  let channel = client.channel("calendar-family-realtime");
+  let channel = client.channel(`calendar-user-realtime-${userId}`);
   for (const table of tables) {
     channel = channel.on(
       "postgres_changes",
-      { event: "*", schema: "public", table },
+      {
+        event: "*",
+        schema: "public",
+        table,
+        filter: `user_id=eq.${userId}`,
+      },
       () => onAnyChange(),
     );
   }

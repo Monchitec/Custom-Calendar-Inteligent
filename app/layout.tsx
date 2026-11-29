@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mi Calendario · Centro Personal Inteligente",
+  title: "Calendayo · Calendario Personal Inteligente",
   description:
     "Calendario personal interactivo con pagos recurrentes del hogar, trabajo, tareas, checklists, citas, alarmas y temas personalizables.",
 };

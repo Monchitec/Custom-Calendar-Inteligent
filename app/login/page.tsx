@@ -13,7 +13,7 @@ export default function LoginPage() {
         </div>
 
         <h1 className="text-foreground mt-5 text-center text-2xl font-extrabold tracking-tight">
-          Mi Calendario
+          Calendayo
         </h1>
         <p className="text-muted-foreground mt-2 text-center text-sm leading-relaxed">
           Inicia sesión con tu cuenta de Google para sincronizar tus eventos,
@@ -34,6 +34,16 @@ export default function LoginPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver al calendario
         </Link>
+
+        <div className="text-muted-foreground mt-5 flex items-center gap-3 text-[11px]">
+          <Link href="/privacidad" className="hover:text-foreground hover:underline">
+            Política de Privacidad
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terminos" className="hover:text-foreground hover:underline">
+            Términos de Servicio
+          </Link>
+        </div>
       </div>
     </div>
   );

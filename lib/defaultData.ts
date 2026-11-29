@@ -29,21 +29,22 @@ export const DEFAULT_PREFERENCES: ReminderPreferences = {
   browserNotificationsEnabled: false,
 };
 
-export function createInitialProfiles(): Profile[] {
+export function createInitialProfiles(userId?: string): Profile[] {
   return [
     {
-      id: "prf_personal",
+      id: userId ? `prf_${userId.slice(0, 8)}_personal` : "prf_personal",
       name: "Personal",
       icon: "heart",
       colorSlot: "cat-2",
       visible: true,
+      isPrimary: true,
     },
   ];
 }
 
-export function createInitialStoreState(): CalendarStoreState {
+export function createInitialStoreState(userId?: string): CalendarStoreState {
   return {
-    profiles: createInitialProfiles(),
+    profiles: createInitialProfiles(userId),
     events: [],
     tasks: [],
     checklists: [],

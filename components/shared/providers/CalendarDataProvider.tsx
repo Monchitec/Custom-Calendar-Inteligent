@@ -18,7 +18,10 @@ import {
 import { projectEventOccurrences } from "@/lib/recurrence";
 import { playAlarmSound } from "@/lib/sounds";
 import { generateId, readStorage, writeStorage } from "@/lib/storage";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import {
   dbClearNotifications,
   dbDeleteAlarm,
@@ -211,6 +214,8 @@ export function CalendarDataProvider({
 }) {
   const [state, setState] = useState<CalendarStoreState>(EMPTY_SSR_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(() => !isSupabaseConfigured());
   const [ringingAlarm, setRingingAlarm] = useState<RingingAlarm | null>(null);
   const [activeReminder, setActiveReminder] =
     useState<ActiveReminderPopup | null>(null);
@@ -227,8 +232,44 @@ export function CalendarDataProvider({
   const lastTriggeredAlarmKeysRef = useRef<Set<string>>(new Set());
   const lastTriggeredReminderKeysRef = useRef<Set<string>>(new Set());
 
+  // Escucha de sesión de Supabase para cargar o limpiar los datos según el usuario
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (!active) return;
+        setAuthUserId(data.user?.id ?? null);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthUserId(null);
+        setAuthReady(true);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setAuthUserId(session?.user?.id ?? null);
+      setAuthReady(true);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
   // Carga inicial: Supabase es la única fuente de verdad (sin duplicar datos en localStorage)
   useEffect(() => {
+    if (isSupabaseConfigured() && !authReady) return;
+
     let active = true;
     const id = window.setTimeout(() => {
       const now = new Date();
@@ -245,6 +286,12 @@ export function CalendarDataProvider({
             ? stored
             : createInitialStoreState();
         setState(initial);
+        setHydrated(true);
+        return;
+      }
+
+      if (!authUserId) {
+        setState(EMPTY_SSR_STATE);
         setHydrated(true);
         return;
       }
@@ -269,8 +316,8 @@ export function CalendarDataProvider({
           return;
         }
 
-        // BD vacía: iniciar limpio (solo con 1 perfil base, sin eventos/tareas/pagos de ejemplo)
-        const cleanInitial = createInitialStoreState();
+        // BD vacía para este usuario: iniciar limpio (solo con 1 perfil base)
+        const cleanInitial = createInitialStoreState(authUserId);
         setState(cleanInitial);
         setHydrated(true);
         await seedAllCalendarTables(cleanInitial);
@@ -284,7 +331,7 @@ export function CalendarDataProvider({
       active = false;
       window.clearTimeout(id);
     };
-  }, []);
+  }, [authReady, authUserId]);
 
   // Solo guardar en localStorage si NO hay Supabase configurado
   useEffect(() => {
@@ -292,12 +339,12 @@ export function CalendarDataProvider({
     writeStorage(LEGACY_STORAGE_KEY, state);
   }, [state, hydrated]);
 
-  // Suscripción Realtime a las 8 tablas para sincronizar cambios de otros familiares al instante
+  // Suscripción Realtime a las 8 tablas filtrada por el usuario autenticado
   useEffect(() => {
-    if (!hydrated || !isSupabaseConfigured()) return;
+    if (!hydrated || !isSupabaseConfigured() || !authUserId) return;
     let debounceTimer: number | null = null;
 
-    const unsubscribe = subscribeToCalendarTables(() => {
+    const unsubscribe = subscribeToCalendarTables(authUserId, () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
         void fetchAllCalendarTables().then((remote) => {
@@ -312,7 +359,7 @@ export function CalendarDataProvider({
       if (debounceTimer) window.clearTimeout(debounceTimer);
       unsubscribe();
     };
-  }, [hydrated]);
+  }, [hydrated, authUserId]);
 
   // Motor en vivo de Alarmas + Recordatorios de Eventos y Tareas (cada 15 segundos)
   useEffect(() => {
@@ -1127,14 +1174,14 @@ export function CalendarDataProvider({
   }, []);
 
   const resetDemoData = useCallback(() => {
-    const fresh = createInitialStoreState();
+    const fresh = createInitialStoreState(authUserId ?? undefined);
     setState(fresh);
     if (isSupabaseConfigured()) {
       void seedAllCalendarTables(fresh);
     } else {
       writeStorage(LEGACY_STORAGE_KEY, fresh);
     }
-  }, []);
+  }, [authUserId]);
 
   const unreadNotificationsCount = useMemo(
     () => state.notifications.filter((n) => !n.read).length,
