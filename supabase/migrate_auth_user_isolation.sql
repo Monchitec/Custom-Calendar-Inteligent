@@ -89,13 +89,13 @@ drop policy if exists "Allow update calendar icons" on storage.objects;
 create policy "Allow update calendar icons"
   on storage.objects for update
   to authenticated
-  using (bucket_id = 'calendar-icons')
-  with check (bucket_id = 'calendar-icons');
+  using (bucket_id = 'calendar-icons' and owner = auth.uid())
+  with check (bucket_id = 'calendar-icons' and owner = auth.uid());
 
 drop policy if exists "Allow delete calendar icons" on storage.objects;
 create policy "Allow delete calendar icons"
   on storage.objects for delete
   to authenticated
-  using (bucket_id = 'calendar-icons');
+  using (bucket_id = 'calendar-icons' and owner = auth.uid());
 
 notify pgrst, 'reload schema';

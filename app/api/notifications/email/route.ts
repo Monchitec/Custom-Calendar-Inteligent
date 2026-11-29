@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { buildIcsEvent } from "@/lib/ics";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface EmailPayload {
   to: string;
@@ -50,7 +53,7 @@ function buildReminderHtml({
             <tr>
               <td bgcolor="#2563eb" style="background-color:#2563eb;padding:20px 24px;color:#ffffff;">
                 <div style="font-size:12px;font-weight:700;letter-spacing:0.04em;color:#dbeafe;">
-                  Recordatorio · Mi Calendario
+                  Recordatorio · Calendayo
                 </div>
                 <div style="margin-top:6px;font-size:20px;font-weight:800;line-height:1.3;color:#ffffff;">
                   ${safeTitle}
@@ -84,7 +87,7 @@ function buildReminderHtml({
                   }
                 </table>
                 <p style="margin:18px 0 0;font-size:12px;color:#64748b;line-height:1.5;">
-                  Este recordatorio corresponde a tu agenda personal en Mi Calendario.
+                  Este recordatorio corresponde a tu agenda personal en Calendayo.
                 </p>
               </td>
             </tr>
@@ -98,6 +101,19 @@ function buildReminderHtml({
 
 export async function POST(request: Request) {
   try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { ok: false, error: "No autorizado." },
+        { status: 401 },
+      );
+    }
+
     const smtpUser = process.env.SMTP_USER?.trim();
     const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, "");
 
@@ -105,8 +121,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            "Faltan SMTP_USER o SMTP_PASS en .env.local para enviar correos.",
+          error: "El servicio de correo no está configurado.",
         },
         { status: 500 },
       );
@@ -117,10 +132,27 @@ export async function POST(request: Request) {
     const subject = payload.subject?.trim();
     const eventTitle = payload.eventTitle?.trim();
     const body = payload.body?.trim();
+    const profileName = payload.profileName?.trim();
+    const location = payload.location?.trim();
 
     if (!to || !subject || !eventTitle || !body) {
       return NextResponse.json(
         { ok: false, error: "Datos incompletos para enviar el correo." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      !EMAIL_REGEX.test(to) ||
+      to.length > 254 ||
+      subject.length > 200 ||
+      eventTitle.length > 200 ||
+      body.length > 2000 ||
+      (profileName && profileName.length > 120) ||
+      (location && location.length > 200)
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Formato o longitud de datos no válidos." },
         { status: 400 },
       );
     }
@@ -163,16 +195,16 @@ export async function POST(request: Request) {
       : undefined;
 
     await transporter.sendMail({
-      from: `"Mi Calendario" <${smtpUser}>`,
+      from: `"Calendayo" <${smtpUser}>`,
       replyTo: smtpUser,
       to,
       subject,
-      text: `${payload.profileName ? `Hola ${payload.profileName},\n\n` : "Hola,\n\n"}Tienes un evento próximo:\nEvento: ${eventTitle}\nHorario: ${body}${payload.profileName ? `\nPerfil: ${payload.profileName}` : ""}${payload.location ? `\nUbicación: ${payload.location}` : ""}\n\nEste recordatorio corresponde a tu agenda personal en Mi Calendario.`,
+      text: `${profileName ? `Hola ${profileName},\n\n` : "Hola,\n\n"}Tienes un evento próximo:\nEvento: ${eventTitle}\nHorario: ${body}${profileName ? `\nPerfil: ${profileName}` : ""}${location ? `\nUbicación: ${location}` : ""}\n\nEste recordatorio corresponde a tu agenda personal en Calendayo.`,
       html: buildReminderHtml({
         eventTitle,
         body,
-        profileName: payload.profileName,
-        location: payload.location,
+        profileName,
+        location,
       }),
       attachments,
     });
@@ -182,6 +214,9 @@ export async function POST(request: Request) {
     const message =
       err instanceof Error ? err.message : "Error desconocido al enviar correo";
     console.error("[Email Notification Error]", message);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "No se pudo enviar el correo." },
+      { status: 500 },
+    );
   }
 }
