@@ -219,7 +219,7 @@ export function EmailOtpForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="tu@correo.com"
+              placeholder="Escribe tu correo electrónico"
               className="bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 w-full rounded-xl border px-3.5 py-2.5 text-sm transition-all focus:ring-2 focus:outline-none"
             />
           </div>
