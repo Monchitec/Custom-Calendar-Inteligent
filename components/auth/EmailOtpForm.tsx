@@ -83,7 +83,7 @@ export function EmailOtpForm() {
       setStep("code");
       setCode("");
       setCooldown(60);
-      setInfoMessage("Te enviamos un código de 6 dígitos a tu correo.");
+      setInfoMessage("Te enviamos un código de verificación a tu correo.");
     } catch {
       setErrorMessage(
         "Ocurrió un error al enviar el código. Inténtalo de nuevo.",
@@ -99,8 +99,8 @@ export function EmailOtpForm() {
     setInfoMessage(null);
 
     const cleanCode = code.replace(/\D/g, "");
-    if (cleanCode.length !== 6) {
-      setErrorMessage("Ingresa el código completo de 6 dígitos.");
+    if (cleanCode.length < 6 || cleanCode.length > 8) {
+      setErrorMessage("Ingresa el código completo de verificación.");
       return;
     }
 
@@ -253,22 +253,22 @@ export function EmailOtpForm() {
           <div>
             <label
               htmlFor="otp-code"
-              className="text-muted-foreground mb-1.5 block text-xs font-semibold tracking-wide uppercase"
+              className="text-muted-foreground mb-1.5 block text-xs font-medium"
             >
-              Código de 6 dígitos
+              Código de verificación
             </label>
             <input
               id="otp-code"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
+              maxLength={8}
               required
               value={code}
               onChange={(e) =>
-                setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 8))
               }
-              placeholder="000000"
+              placeholder="00000000"
               className="bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 w-full rounded-xl border px-3.5 py-2.5 text-center text-lg font-bold tracking-[0.35em] tabular-nums transition-all focus:ring-2 focus:outline-none"
             />
           </div>
