@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft, Sparkles } from "lucide-react";
+import { EmailOtpForm } from "@/components/auth/EmailOtpForm";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { LoginErrorBanner } from "@/components/auth/LoginErrorBanner";
 
@@ -16,15 +17,25 @@ export default function LoginPage() {
           Calendayo
         </h1>
         <p className="text-muted-foreground mt-2 text-center text-sm leading-relaxed">
-          Inicia sesión con tu cuenta de Google para sincronizar tus eventos,
+          Inicia sesión con Google o con tu correo para sincronizar tus eventos,
           tareas y pagos en todos tus dispositivos.
         </p>
 
-        <div className="mt-7 w-full space-y-3">
+        <div className="mt-7 w-full space-y-4">
           <Suspense fallback={null}>
             <LoginErrorBanner />
           </Suspense>
           <GoogleSignInButton />
+
+          <div className="flex items-center gap-3 py-1">
+            <div className="border-border flex-1 border-t" />
+            <span className="text-muted-foreground text-xs font-medium">
+              o entra con tu correo
+            </span>
+            <div className="border-border flex-1 border-t" />
+          </div>
+
+          <EmailOtpForm />
         </div>
 
         <Link
