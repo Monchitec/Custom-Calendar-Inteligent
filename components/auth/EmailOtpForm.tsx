@@ -208,7 +208,7 @@ export function EmailOtpForm() {
           <div>
             <label
               htmlFor="otp-email"
-              className="text-muted-foreground mb-1.5 block text-xs font-semibold tracking-wide uppercase"
+              className="text-muted-foreground mb-1.5 block text-xs font-medium"
             >
               Correo electrónico
             </label>
@@ -219,7 +219,7 @@ export function EmailOtpForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Escribe tu correo electrónico"
+              placeholder="Escribe tu dirección de correo electrónico"
               className="bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 w-full rounded-xl border px-3.5 py-2.5 text-sm transition-all focus:ring-2 focus:outline-none"
             />
           </div>

@@ -21,12 +21,8 @@ export default function LoginPage() {
         <h1 className="text-foreground mt-4 text-center text-2xl font-extrabold tracking-tight">
           Calendayo
         </h1>
-        <p className="text-muted-foreground mt-2 text-center text-sm leading-relaxed">
-          Inicia sesión con tu correo o con Google para sincronizar tus eventos,
-          tareas y pagos en todos tus dispositivos.
-        </p>
 
-        <div className="mt-7 w-full space-y-4">
+        <div className="mt-6 w-full space-y-4">
           <Suspense fallback={null}>
             <LoginErrorBanner />
           </Suspense>
