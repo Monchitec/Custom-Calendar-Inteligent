@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Volume2 } from "lucide-react";
+import { Check, Volume2 } from "lucide-react";
 import {
   type QuickAddTab,
   useCalendarData,
 } from "@/components/shared/providers/CalendarDataProvider";
 import { Button } from "@/components/shared/ui/Button";
+import { DatePicker } from "@/components/shared/ui/DatePicker";
 import { Modal } from "@/components/shared/ui/Modal";
+import { ProfileIcon } from "@/components/shared/ui/ProfileIcon";
 import { Switch } from "@/components/shared/ui/Switch";
 import {
   minutesToTime,
@@ -16,15 +18,22 @@ import {
 } from "@/components/shared/ui/TimePicker15";
 import { VisualIconPicker } from "@/components/shared/ui/VisualIconPicker";
 import { cn } from "@/lib/cn";
-import { getWeekdayTinyLabels, parseDateKey, toDateKey } from "@/lib/dates";
+import {
+  addDaysToKey,
+  getWeekdayTinyLabels,
+  parseDateKey,
+  toDateKey,
+} from "@/lib/dates";
 import {
   encodeCustomRecurrenceDays,
+  encodeRecurrenceWithUntil,
   MONDAY_FIRST_DAYS,
 } from "@/lib/recurrence";
 import { ALARM_SOUNDS, playAlarmSound } from "@/lib/sounds";
+import { getProfileSlotClasses } from "@/lib/themes";
 import type { AlarmSoundId } from "@/types/alarms";
 import type { BillFrequency } from "@/types/bills";
-import type { RecurrenceFrequency } from "@/types/calendar";
+import type { BaseRecurrenceFrequency } from "@/types/calendar";
 import type { TaskPriority } from "@/types/tasks";
 
 const INPUT_CLASS =
@@ -62,6 +71,8 @@ function QuickAddModalInner({
     useCalendarData();
 
   const todayKey = defaultDate ?? toDateKey(new Date());
+  const primaryProfileId =
+    profiles.find((p) => p.isPrimary)?.id ?? profiles[0]?.id ?? "";
   const defaultProfileId = profiles[0]?.id ?? "";
 
   const tab = initialTab;
@@ -72,17 +83,22 @@ function QuickAddModalInner({
   );
 
   // Event state
-  const [isBirthday, setIsBirthday] = useState(false);
   const [evtTitle, setEvtTitle] = useState("");
   const [evtDate, setEvtDate] = useState(todayKey);
   const [evtAllDay, setEvtAllDay] = useState(false);
   const [evtStart, setEvtStart] = useState(initialStart);
   const [evtEnd, setEvtEnd] = useState(initialEnd);
-  const [evtProfile, setEvtProfile] = useState("");
+  const [evtProfiles, setEvtProfiles] = useState<string[]>(() =>
+    primaryProfileId ? [primaryProfileId] : [],
+  );
   const [evtRecurrence, setEvtRecurrence] = useState<string>("none");
   const [evtCustomDays, setEvtCustomDays] = useState<number[]>(() => [
     parseDateKey(todayKey).getDay(),
   ]);
+  const [evtHasUntil, setEvtHasUntil] = useState(false);
+  const [evtUntilDate, setEvtUntilDate] = useState(() =>
+    addDaysToKey(todayKey, 14),
+  );
   const [evtLocation, setEvtLocation] = useState("");
   const [evtReminder, setEvtReminder] = useState<string>(
     preferences.defaultEventLeadMinutes > 0
@@ -128,6 +144,14 @@ function QuickAddModalInner({
 
   const [error, setError] = useState("");
 
+  const toggleEvtProfile = (profileId: string) => {
+    setEvtProfiles((prev) =>
+      prev.includes(profileId)
+        ? prev.filter((id) => id !== profileId)
+        : [...prev, profileId],
+    );
+  };
+
   const toggleAlarmDay = (dayIndex: number) => {
     setAlarmDays((prev) =>
       prev.includes(dayIndex)
@@ -142,34 +166,60 @@ function QuickAddModalInner({
 
     if (tab === "event") {
       if (!evtTitle.trim()) {
-        setError("Escribe un título para el evento o cita.");
+        setError("Escribe el nombre del evento, actividad o cita.");
         return;
       }
-      const resolvedRecurrence: RecurrenceFrequency =
-        evtRecurrence === "custom"
-          ? evtCustomDays.length > 0
-            ? encodeCustomRecurrenceDays(evtCustomDays)
-            : "none"
-          : (evtRecurrence as RecurrenceFrequency);
-
-      if (!evtProfile) {
-        setError("Escoge un perfil para el evento.");
+      if (!evtDate) {
+        setError("Selecciona una fecha para el evento.");
+        return;
+      }
+      if (evtProfiles.length === 0) {
+        setError("Selecciona al menos un perfil para el evento.");
         return;
       }
 
-      addEvent({
-        title: evtTitle.trim(),
-        date: evtDate,
-        allDay: evtAllDay,
-        startTime: evtAllDay ? undefined : evtStart,
-        endTime: evtAllDay ? undefined : evtEnd,
-        profileId: evtProfile,
-        visualIcon: evtIcon || undefined,
-        location: evtLocation.trim() || undefined,
-        notes: evtNotes.trim() || undefined,
-        recurrence: resolvedRecurrence,
-        reminderMinutes: evtReminder === "none" ? null : Number(evtReminder),
-      });
+      if (
+        evtRecurrence !== "none" &&
+        evtHasUntil &&
+        evtUntilDate &&
+        evtUntilDate < evtDate
+      ) {
+        setError(
+          "La fecha fin debe ser igual o posterior a la fecha del evento.",
+        );
+        return;
+      }
+
+      const eventDow = parseDateKey(evtDate).getDay();
+      const resolvedBaseRecurrence: BaseRecurrenceFrequency =
+        evtRecurrence === "weekly"
+          ? evtCustomDays.length === 1 && evtCustomDays[0] === eventDow
+            ? "weekly"
+            : evtCustomDays.length > 0
+              ? encodeCustomRecurrenceDays(evtCustomDays)
+              : "weekly"
+          : (evtRecurrence as BaseRecurrenceFrequency);
+
+      const resolvedRecurrence = encodeRecurrenceWithUntil(
+        resolvedBaseRecurrence,
+        evtHasUntil ? evtUntilDate : null,
+      );
+
+      for (const profileId of evtProfiles) {
+        addEvent({
+          title: evtTitle.trim(),
+          date: evtDate,
+          allDay: evtAllDay,
+          startTime: evtAllDay ? undefined : evtStart,
+          endTime: evtAllDay ? undefined : evtEnd,
+          profileId,
+          visualIcon: evtIcon || undefined,
+          location: evtLocation.trim() || undefined,
+          notes: evtNotes.trim() || undefined,
+          recurrence: resolvedRecurrence,
+          reminderMinutes: evtReminder === "none" ? null : Number(evtReminder),
+        });
+      }
       onClose();
       return;
     }
@@ -202,7 +252,9 @@ function QuickAddModalInner({
       }
       addBill({
         profileId:
-          profiles.find((p) => p.isPrimary)?.id ?? defaultProfileId ?? undefined,
+          profiles.find((p) => p.isPrimary)?.id ??
+          defaultProfileId ??
+          undefined,
         name: billName.trim(),
         provider: billProvider.trim() || undefined,
         visualIcon: billIcon || undefined,
@@ -250,7 +302,7 @@ function QuickAddModalInner({
 
   const modalSubtitle =
     tab === "event"
-      ? "Programa un evento, actividad o cita en tu calendario"
+      ? undefined
       : tab === "task"
         ? "Registra una tarea puntual con fecha, hora y detalles"
         : tab === "bill"
@@ -313,64 +365,15 @@ function QuickAddModalInner({
       <form id="quick-add-form" onSubmit={handleSubmit} className="space-y-4">
         {tab === "event" && (
           <>
-            {/* Selector rápido de tipo: Evento normal vs Cumpleaños */}
-            <div
-              role="group"
-              aria-label="Tipo de evento"
-              className="border-border bg-surface grid grid-cols-2 gap-1 rounded-2xl border p-1"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setIsBirthday(false);
-                  setEvtAllDay(false);
-                  setEvtRecurrence("none");
-                }}
-                aria-pressed={!isBirthday}
-                className={cn(
-                  "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-all",
-                  !isBirthday
-                    ? "bg-primary text-primary-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Evento / Cita
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsBirthday(true);
-                  setEvtAllDay(true);
-                  setEvtRecurrence("yearly");
-                  if (!evtIcon) setEvtIcon("🎂");
-                }}
-                aria-pressed={isBirthday}
-                className={cn(
-                  "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-all",
-                  isBirthday
-                    ? "bg-accent text-accent-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <span aria-hidden="true">🎂</span>
-                <span>Cumpleaños</span>
-              </button>
-            </div>
-
             <div>
               <label htmlFor="qa-evt-title" className={LABEL_CLASS}>
-                {isBirthday
-                  ? "¿De quién es el cumpleaños?"
-                  : "Título del evento, actividad o cita"}
+                Título del evento, actividad o cita{" "}
+                <span className="text-danger font-extrabold">*</span>
               </label>
               <input
                 id="qa-evt-title"
                 type="text"
-                placeholder={
-                  isBirthday
-                    ? "Ej. Cumpleaños de Marielle, Cumpleaños de Mamá..."
-                    : "Ej. Reunión en el colegio de Azucena, Cita médica..."
-                }
+                placeholder="Escribe nombre de evento, actividad o cita"
                 value={evtTitle}
                 onChange={(e) => setEvtTitle(e.target.value)}
                 className={INPUT_CLASS}
@@ -378,205 +381,310 @@ function QuickAddModalInner({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="qa-evt-prf" className={LABEL_CLASS}>
-                  Perfil
-                </label>
-                <select
-                  id="qa-evt-prf"
-                  value={evtProfile}
-                  onChange={(e) => setEvtProfile(e.target.value)}
-                  className={cn(
-                    INPUT_CLASS,
-                    !evtProfile && "text-muted-foreground",
-                  )}
-                >
-                  <option value="">Escoger perfil...</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="qa-evt-date" className={LABEL_CLASS}>
-                  Fecha
-                </label>
-                <input
-                  id="qa-evt-date"
-                  type="date"
-                  value={evtDate}
-                  onChange={(e) => setEvtDate(e.target.value)}
-                  className={cn(INPUT_CLASS, "tabular-nums")}
-                />
-              </div>
+            <div>
+              <label htmlFor="qa-evt-date" className={LABEL_CLASS}>
+                Fecha <span className="text-danger font-extrabold">*</span>
+              </label>
+              <DatePicker
+                id="qa-evt-date"
+                value={evtDate}
+                onChange={(nextDate) => {
+                  setEvtDate(nextDate);
+                  if (nextDate && evtCustomDays.length <= 1) {
+                    setEvtCustomDays([parseDateKey(nextDate).getDay()]);
+                  }
+                }}
+                ariaLabel="Fecha del evento"
+              />
             </div>
 
-            {!isBirthday && (
-              <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-foreground text-sm font-semibold">
-                    Todo el día
+            <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-foreground text-sm font-semibold">
+                  ¿Todo el día?
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground text-xs font-bold">
+                    {evtAllDay ? "Sí" : "No"}
                   </span>
                   <Switch
                     checked={evtAllDay}
                     onChange={setEvtAllDay}
-                    ariaLabel="Evento de todo el día"
+                    ariaLabel="¿Todo el día?"
                   />
                 </div>
+              </div>
 
-                {!evtAllDay && (
-                  <div className="border-border/70 mt-3 space-y-2.5 border-t pt-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="qa-evt-start" className={LABEL_CLASS}>
-                          Inicio
-                        </label>
-                        <TimePicker15
-                          id="qa-evt-start"
-                          value={evtStart}
-                          onChange={handleStartTimeChange}
-                          ariaLabel="Hora de inicio"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="qa-evt-end" className={LABEL_CLASS}>
-                          Fin
-                        </label>
-                        <TimePicker15
-                          id="qa-evt-end"
-                          value={evtEnd}
-                          minTime={evtStart}
-                          onChange={setEvtEnd}
-                          ariaLabel="Hora de fin"
-                        />
-                      </div>
+              {!evtAllDay && (
+                <div className="border-border/70 mt-3 space-y-2.5 border-t pt-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="qa-evt-start" className={LABEL_CLASS}>
+                        Inicio
+                      </label>
+                      <TimePicker15
+                        id="qa-evt-start"
+                        value={evtStart}
+                        onChange={handleStartTimeChange}
+                        ariaLabel="Hora de inicio"
+                      />
                     </div>
-
-                    {/* Accesos rápidos de duración */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-muted-foreground mr-1 text-[11px] font-semibold">
-                        Duración:
-                      </span>
-                      {[
-                        { label: "15m", mins: 15 },
-                        { label: "30m", mins: 30 },
-                        { label: "1h", mins: 60 },
-                        { label: "1.5h", mins: 90 },
-                        { label: "2h", mins: 120 },
-                      ].map((preset) => {
-                        const active = currentDurationMins === preset.mins;
-                        return (
-                          <button
-                            key={preset.mins}
-                            type="button"
-                            onClick={() => applyQuickDuration(preset.mins)}
-                            className={cn(
-                              "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums transition-all",
-                              active
-                                ? "border-primary/40 bg-primary-soft text-primary"
-                                : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
-                            )}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
+                    <div>
+                      <label htmlFor="qa-evt-end" className={LABEL_CLASS}>
+                        Fin
+                      </label>
+                      <TimePicker15
+                        id="qa-evt-end"
+                        value={evtEnd}
+                        minTime={evtStart}
+                        onChange={setEvtEnd}
+                        ariaLabel="Hora de fin"
+                      />
                     </div>
                   </div>
-                )}
-              </div>
-            )}
 
-            <div
-              className={cn(
-                "grid grid-cols-1 gap-3",
-                !isBirthday && "sm:grid-cols-2",
-              )}
-            >
-              {!isBirthday && (
-                <div>
-                  <label htmlFor="qa-evt-rec" className={LABEL_CLASS}>
-                    Repetición
-                  </label>
-                  <select
-                    id="qa-evt-rec"
-                    value={evtRecurrence}
-                    onChange={(e) => setEvtRecurrence(e.target.value)}
-                    className={INPUT_CLASS}
-                  >
-                    <option value="none">No se repite</option>
-                    <option value="daily">Todos los días</option>
-                    <option value="weekdays">Lunes a viernes</option>
-                    <option value="weekly">Cada semana</option>
-                    <option value="biweekly">Cada 2 semanas</option>
-                    <option value="monthly">Cada mes</option>
-                    <option value="yearly">Cada año</option>
-                    <option value="custom">Personalizado (elegir días)</option>
-                  </select>
+                  {/* Accesos rápidos de duración */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-muted-foreground mr-1 text-[11px] font-semibold">
+                      Duración:
+                    </span>
+                    {[
+                      { label: "15m", mins: 15 },
+                      { label: "30m", mins: 30 },
+                      { label: "1h", mins: 60 },
+                      { label: "1.5h", mins: 90 },
+                      { label: "2h", mins: 120 },
+                    ].map((preset) => {
+                      const active = currentDurationMins === preset.mins;
+                      return (
+                        <button
+                          key={preset.mins}
+                          type="button"
+                          onClick={() => applyQuickDuration(preset.mins)}
+                          className={cn(
+                            "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums transition-all",
+                            active
+                              ? "border-primary/40 bg-primary-soft text-primary"
+                              : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
-              <div>
-                <label
-                  htmlFor="qa-evt-rem"
-                  className={cn(LABEL_CLASS, "inline-flex items-center gap-1.5")}
-                >
-                  <span>Recordatorio</span>
-                  <span aria-hidden="true">🔔</span>
-                </label>
-                <select
-                  id="qa-evt-rem"
-                  value={evtReminder}
-                  onChange={(e) => setEvtReminder(e.target.value)}
-                  className={INPUT_CLASS}
-                >
-                  <option value="none">Sin recordatorio</option>
-                  <option value="0">A la hora del evento</option>
-                  <option value="10">10 minutos antes</option>
-                  <option value="15">15 minutos antes</option>
-                  <option value="30">30 minutos antes</option>
-                  <option value="60">1 hora antes</option>
-                </select>
-              </div>
             </div>
 
-            {!isBirthday && evtRecurrence === "custom" && (
-              <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
-                <span className={LABEL_CLASS}>
-                  Repetir los días seleccionados
+            {/* Bloque unificado de Repetición (estilo Dragon Touch + píldoras táctiles) */}
+            <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-foreground text-sm font-semibold">
+                  ¿Se repite?
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {MONDAY_FIRST_DAYS.map((d) => {
-                    const selected = evtCustomDays.includes(d.dow);
-                    return (
-                      <button
-                        key={d.dow}
-                        type="button"
-                        onClick={() =>
-                          setEvtCustomDays((prev) =>
-                            prev.includes(d.dow)
-                              ? prev.filter((x) => x !== d.dow)
-                              : [...prev, d.dow],
-                          )
-                        }
-                        aria-pressed={selected}
-                        title={d.short}
-                        className={cn(
-                          "flex h-9 min-w-10 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold transition-all",
-                          selected
-                            ? "bg-primary text-primary-foreground shadow-xs"
-                            : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground border",
-                        )}
-                      >
-                        {d.short}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground text-xs font-bold">
+                    {evtRecurrence !== "none" ? "Sí" : "No"}
+                  </span>
+                  <Switch
+                    checked={evtRecurrence !== "none"}
+                    onChange={(checked) =>
+                      setEvtRecurrence(checked ? "weekly" : "none")
+                    }
+                    ariaLabel="¿Se repite?"
+                  />
                 </div>
               </div>
-            )}
+
+              {evtRecurrence !== "none" && (
+                <div className="border-border/70 mt-3 space-y-3 border-t pt-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: "daily", label: "Día" },
+                      { id: "weekly", label: "Semana" },
+                      { id: "monthly", label: "Mes" },
+                      { id: "yearly", label: "Año" },
+                    ].map((opt) => {
+                      const active = evtRecurrence === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setEvtRecurrence(opt.id)}
+                          aria-pressed={active}
+                          className={cn(
+                            "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-all",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                              : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {evtRecurrence === "weekly" && (
+                    <div className="border-border/60 border-t pt-2.5">
+                      <span className={LABEL_CLASS}>Días de la semana</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MONDAY_FIRST_DAYS.map((d) => {
+                          const selected = evtCustomDays.includes(d.dow);
+                          return (
+                            <button
+                              key={d.dow}
+                              type="button"
+                              onClick={() =>
+                                setEvtCustomDays((prev) => {
+                                  if (prev.includes(d.dow)) {
+                                    return prev.length > 1
+                                      ? prev.filter((x) => x !== d.dow)
+                                      : prev;
+                                  }
+                                  return [...prev, d.dow];
+                                })
+                              }
+                              aria-pressed={selected}
+                              title={d.short}
+                              className={cn(
+                                "flex h-9 min-w-10 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold transition-all",
+                                selected
+                                  ? "bg-primary text-primary-foreground shadow-xs"
+                                  : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground border",
+                              )}
+                            >
+                              {d.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Fecha fin opcional de la repetición */}
+                  <div className="border-border/60 space-y-2.5 border-t pt-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-foreground text-xs font-semibold">
+                        Termina en una fecha
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground text-xs font-bold">
+                          {evtHasUntil ? "Sí" : "No"}
+                        </span>
+                        <Switch
+                          checked={evtHasUntil}
+                          onChange={(checked) => {
+                            setEvtHasUntil(checked);
+                            if (
+                              checked &&
+                              (!evtUntilDate || evtUntilDate < evtDate)
+                            ) {
+                              setEvtUntilDate(addDaysToKey(evtDate, 14));
+                            }
+                          }}
+                          ariaLabel="Termina en una fecha"
+                        />
+                      </div>
+                    </div>
+
+                    {evtHasUntil && (
+                      <DatePicker
+                        id="qa-evt-until"
+                        value={evtUntilDate}
+                        onChange={setEvtUntilDate}
+                        placeholder="Elegir fecha fin"
+                        ariaLabel="Repetir hasta"
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="qa-evt-rem"
+                className={cn(LABEL_CLASS, "inline-flex items-center gap-1.5")}
+              >
+                <span>Recordatorio</span>
+                <span aria-hidden="true">🔔</span>
+              </label>
+              <select
+                id="qa-evt-rem"
+                value={evtReminder}
+                onChange={(e) => setEvtReminder(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="none">Sin recordatorio</option>
+                <option value="0">A la hora del evento</option>
+                <option value="10">10 minutos antes</option>
+                <option value="15">15 minutos antes</option>
+                <option value="30">30 minutos antes</option>
+                <option value="60">1 hora antes</option>
+              </select>
+            </div>
+
+            {/* Selector visual de Perfil(es) */}
+            <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
+              <span className={LABEL_CLASS}>
+                Perfil <span className="text-danger font-extrabold">*</span>
+              </span>
+              <div className="flex flex-wrap gap-3.5 pt-1">
+                {profiles.map((p) => {
+                  const selected = evtProfiles.includes(p.id);
+                  const slot = getProfileSlotClasses(p.colorSlot);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => toggleEvtProfile(p.id)}
+                      aria-pressed={selected}
+                      className="group flex cursor-pointer flex-col items-center gap-1.5 focus:outline-none"
+                    >
+                      <div className="relative">
+                        <div
+                          className={cn(
+                            "flex h-12 w-12 items-center justify-center overflow-hidden rounded-full transition-all",
+                            slot.iconBg,
+                            selected
+                              ? "ring-primary ring-offset-surface ring-2 ring-offset-2"
+                              : "opacity-75 group-hover:opacity-100",
+                          )}
+                        >
+                          {p.customImage ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={p.customImage}
+                              alt={p.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <ProfileIcon name={p.icon} className="h-5 w-5" />
+                          )}
+                        </div>
+                        {selected && (
+                          <span className="bg-primary text-primary-foreground border-card absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 shadow-xs">
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={cn(
+                          "max-w-16 truncate text-xs transition-colors",
+                          selected
+                            ? "text-foreground font-bold"
+                            : "text-muted-foreground font-medium",
+                        )}
+                      >
+                        {p.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div>
               <label htmlFor="qa-evt-loc" className={LABEL_CLASS}>
@@ -669,17 +777,18 @@ function QuickAddModalInner({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="qa-tsk-date" className={LABEL_CLASS}>
                   Fecha límite (opcional)
                 </label>
-                <input
+                <DatePicker
                   id="qa-tsk-date"
-                  type="date"
                   value={taskDueDate}
-                  onChange={(e) => setTaskDueDate(e.target.value)}
-                  className={cn(INPUT_CLASS, "tabular-nums")}
+                  onChange={setTaskDueDate}
+                  allowEmpty
+                  placeholder="Sin fecha"
+                  ariaLabel="Fecha límite de la tarea"
                 />
               </div>
               <div>

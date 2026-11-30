@@ -1,14 +1,17 @@
 import type { BillStatus, RecurringBill } from "@/types/bills";
 import type {
+  BaseRecurrenceFrequency,
   CalendarEvent,
   Profile,
   ProjectedCalendarItem,
+  RecurrenceFrequency,
 } from "@/types/calendar";
 import type { Checklist, TaskItem } from "@/types/tasks";
 import {
   addDays,
   clampDayOfMonth,
   daysBetweenKeys,
+  formatShortDate,
   getMonthKeyFromDateKey,
   parseDateKey,
   toDateKey,
@@ -39,13 +42,38 @@ export const MONDAY_FIRST_DAYS: Array<{
   { dow: 0, tiny: "D", short: "Dom" },
 ];
 
+export function splitRecurrence(rec: string): {
+  base: BaseRecurrenceFrequency;
+  until: string | null;
+} {
+  const idx = rec.indexOf("|until:");
+  if (idx === -1) {
+    return { base: (rec || "none") as BaseRecurrenceFrequency, until: null };
+  }
+  const base = (rec.slice(0, idx) || "none") as BaseRecurrenceFrequency;
+  const untilRaw = rec.slice(idx + 7).trim();
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(untilRaw) ? untilRaw : null;
+  return { base, until };
+}
+
+export function encodeRecurrenceWithUntil(
+  base: BaseRecurrenceFrequency,
+  until?: string | null,
+): RecurrenceFrequency {
+  if (base === "none" || !until || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    return base;
+  }
+  return `${base}|until:${until}`;
+}
+
 export function isCustomDaysRecurrence(rec: string): rec is `days:${string}` {
-  return rec.startsWith("days:");
+  return splitRecurrence(rec).base.startsWith("days:");
 }
 
 export function parseCustomRecurrenceDays(rec: string): number[] {
-  if (!rec.startsWith("days:")) return [];
-  return rec
+  const { base } = splitRecurrence(rec);
+  if (!base.startsWith("days:")) return [];
+  return base
     .slice(5)
     .split(",")
     .map((n) => Number(n))
@@ -60,22 +88,25 @@ export function encodeCustomRecurrenceDays(days: number[]): `days:${string}` {
 }
 
 export function formatRecurrenceLabel(rec: string): string {
-  if (rec === "none") return "No se repite";
-  if (rec === "daily") return "Todos los días";
-  if (rec === "weekdays") return "Lunes a viernes";
-  if (rec === "weekly") return "Cada semana";
-  if (rec === "biweekly") return "Cada 2 semanas";
-  if (rec === "monthly") return "Cada mes";
-  if (rec === "yearly") return "Cada año";
-  if (rec.startsWith("days:")) {
-    const days = parseCustomRecurrenceDays(rec);
-    if (days.length === 0) return "No se repite";
-    const ordered = MONDAY_FIRST_DAYS.filter((d) => days.includes(d.dow)).map(
-      (d) => DAY_SHORT_BY_DOW[d.dow],
-    );
-    return `Cada ${ordered.join(", ")}`;
+  const { base, until } = splitRecurrence(rec);
+  let baseLabel = "No se repite";
+  if (base === "daily") baseLabel = "Todos los días";
+  else if (base === "weekdays") baseLabel = "Lunes a viernes";
+  else if (base === "weekly") baseLabel = "Cada semana";
+  else if (base === "biweekly") baseLabel = "Cada 2 semanas";
+  else if (base === "monthly") baseLabel = "Cada mes";
+  else if (base === "yearly") baseLabel = "Cada año";
+  else if (base.startsWith("days:")) {
+    const days = parseCustomRecurrenceDays(base);
+    if (days.length > 0) {
+      const ordered = MONDAY_FIRST_DAYS.filter((d) => days.includes(d.dow)).map(
+        (d) => DAY_SHORT_BY_DOW[d.dow],
+      );
+      baseLabel = `Cada ${ordered.join(", ")}`;
+    }
   }
-  return "No se repite";
+  if (baseLabel === "No se repite" || !until) return baseLabel;
+  return `${baseLabel} · hasta ${formatShortDate(until)}`;
 }
 
 export function projectEventOccurrences(
@@ -95,10 +126,19 @@ function projectEventOccurrencesRaw(
   rangeEndKey: string,
 ): string[] {
   const results: string[] = [];
-  if (event.date > rangeEndKey) return results;
+  const { base, until } = splitRecurrence(event.recurrence);
+  const effectiveRangeEndKey =
+    until && until < rangeEndKey ? until : rangeEndKey;
 
-  if (event.recurrence === "none") {
-    if (event.date >= rangeStartKey && event.date <= rangeEndKey) {
+  if (
+    event.date > effectiveRangeEndKey ||
+    rangeStartKey > effectiveRangeEndKey
+  ) {
+    return results;
+  }
+
+  if (base === "none") {
+    if (event.date >= rangeStartKey && event.date <= effectiveRangeEndKey) {
       results.push(event.date);
     }
     return results;
@@ -106,10 +146,10 @@ function projectEventOccurrencesRaw(
 
   const start = parseDateKey(event.date);
   const rangeStart = parseDateKey(rangeStartKey);
-  const rangeEnd = parseDateKey(rangeEndKey);
+  const rangeEnd = parseDateKey(effectiveRangeEndKey);
 
-  if (isCustomDaysRecurrence(event.recurrence)) {
-    const customDays = parseCustomRecurrenceDays(event.recurrence);
+  if (isCustomDaysRecurrence(base)) {
+    const customDays = parseCustomRecurrenceDays(base);
     if (customDays.length === 0) return results;
     let cursor = start < rangeStart ? new Date(rangeStart) : new Date(start);
     while (cursor <= rangeEnd) {
@@ -123,10 +163,10 @@ function projectEventOccurrencesRaw(
   }
 
   if (
-    event.recurrence === "daily" ||
-    event.recurrence === "weekdays" ||
-    event.recurrence === "weekly" ||
-    event.recurrence === "biweekly"
+    base === "daily" ||
+    base === "weekdays" ||
+    base === "weekly" ||
+    base === "biweekly"
   ) {
     let cursor = start < rangeStart ? new Date(rangeStart) : new Date(start);
     const startWeekday = start.getDay();
@@ -135,14 +175,14 @@ function projectEventOccurrencesRaw(
       const key = toDateKey(cursor);
       const diff = daysBetweenKeys(event.date, key);
       if (diff >= 0) {
-        if (event.recurrence === "daily") {
+        if (base === "daily") {
           results.push(key);
-        } else if (event.recurrence === "weekdays") {
+        } else if (base === "weekdays") {
           const dow = cursor.getDay();
           if (dow >= 1 && dow <= 5) results.push(key);
-        } else if (event.recurrence === "weekly") {
+        } else if (base === "weekly") {
           if (cursor.getDay() === startWeekday) results.push(key);
-        } else if (event.recurrence === "biweekly") {
+        } else if (base === "biweekly") {
           if (diff % 14 === 0) results.push(key);
         }
       }
@@ -151,7 +191,7 @@ function projectEventOccurrencesRaw(
     return results;
   }
 
-  if (event.recurrence === "monthly") {
+  if (base === "monthly") {
     const startDay = start.getDate();
     let y = Math.max(start.getFullYear(), rangeStart.getFullYear());
     let m = y === rangeStart.getFullYear() ? rangeStart.getMonth() : 0;
@@ -163,7 +203,7 @@ function projectEventOccurrencesRaw(
       if (
         candidate >= event.date &&
         candidate >= rangeStartKey &&
-        candidate <= rangeEndKey
+        candidate <= effectiveRangeEndKey
       ) {
         results.push(candidate);
       }
@@ -176,7 +216,7 @@ function projectEventOccurrencesRaw(
     return results;
   }
 
-  if (event.recurrence === "yearly") {
+  if (base === "yearly") {
     const startMonth = start.getMonth();
     const startDay = start.getDate();
     for (
@@ -188,7 +228,7 @@ function projectEventOccurrencesRaw(
       if (
         candidate >= event.date &&
         candidate >= rangeStartKey &&
-        candidate <= rangeEndKey
+        candidate <= effectiveRangeEndKey
       ) {
         results.push(candidate);
       }
@@ -385,8 +425,7 @@ export function buildProjectedCalendarItems(params: {
   }
 
   if (includeBills) {
-    const defaultProfile =
-      profiles.find((p) => p.isPrimary) ?? profiles[0];
+    const defaultProfile = profiles.find((p) => p.isPrimary) ?? profiles[0];
     for (const bill of bills) {
       if (bill.kind === "income") continue;
       const billProfile =

@@ -116,7 +116,7 @@ interface CalendarDataContextValue {
   toggleProfileVisibility: (id: string) => void;
   showAllProfiles: () => void;
 
-  addEvent: (event: Omit<CalendarEvent, "id">) => void;
+  addEvent: (event: Omit<CalendarEvent, "id">, idPrefix?: string) => void;
   updateEvent: (id: string, patch: Partial<Omit<CalendarEvent, "id">>) => void;
   deleteEvent: (id: string) => void;
 
@@ -582,7 +582,11 @@ export function CalendarDataProvider({
   ]);
 
   const openQuickAdd = useCallback(
-    (tab: QuickAddTab = "event", defaultDate?: string, defaultTime?: string) => {
+    (
+      tab: QuickAddTab = "event",
+      defaultDate?: string,
+      defaultTime?: string,
+    ) => {
       setQuickAdd({ open: true, tab, defaultDate, defaultTime });
     },
     [],
@@ -659,7 +663,9 @@ export function CalendarDataProvider({
 
     const removedEvents = cur.events.filter((e) => e.profileId === id);
     const removedTasks = cur.tasks.filter((t) => t.profileId === id);
-    const removedChecklists = cur.checklists.filter((cl) => cl.profileId === id);
+    const removedChecklists = cur.checklists.filter(
+      (cl) => cl.profileId === id,
+    );
     const removedBills = cur.bills.filter((b) => b.profileId === id);
     const removedAlarms = cur.alarms.filter((a) => a.profileId === id);
 
@@ -723,26 +729,29 @@ export function CalendarDataProvider({
   }, []);
 
   // Events
-  const addEvent = useCallback((event: Omit<CalendarEvent, "id">) => {
-    const id = generateId("evt");
-    const created: CalendarEvent = { ...event, id };
-    setState((prev) => ({
-      ...prev,
-      events: [...prev.events, created],
-    }));
-    void (async () => {
-      let finalEvent = created;
-      if (created.visualIcon?.startsWith("data:image/")) {
-        const url = await uploadIconToSupabase(created.visualIcon, "item");
-        finalEvent = { ...created, visualIcon: url };
-        setState((prev) => ({
-          ...prev,
-          events: prev.events.map((e) => (e.id === id ? finalEvent : e)),
-        }));
-      }
-      await dbUpsertEvent(finalEvent);
-    })();
-  }, []);
+  const addEvent = useCallback(
+    (event: Omit<CalendarEvent, "id">, idPrefix = "evt") => {
+      const id = generateId(idPrefix);
+      const created: CalendarEvent = { ...event, id };
+      setState((prev) => ({
+        ...prev,
+        events: [...prev.events, created],
+      }));
+      void (async () => {
+        let finalEvent = created;
+        if (created.visualIcon?.startsWith("data:image/")) {
+          const url = await uploadIconToSupabase(created.visualIcon, "item");
+          finalEvent = { ...created, visualIcon: url };
+          setState((prev) => ({
+            ...prev,
+            events: prev.events.map((e) => (e.id === id ? finalEvent : e)),
+          }));
+        }
+        await dbUpsertEvent(finalEvent);
+      })();
+    },
+    [],
+  );
 
   const updateEvent = useCallback(
     (id: string, patch: Partial<Omit<CalendarEvent, "id">>) => {

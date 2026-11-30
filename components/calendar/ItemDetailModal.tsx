@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Bell,
   Calendar,
   CheckCircle2,
   Clock,
@@ -29,17 +30,35 @@ import {
 } from "@/lib/dates";
 import {
   encodeCustomRecurrenceDays,
+  encodeRecurrenceWithUntil,
   formatRecurrenceLabel,
   getBillOccurrenceKey,
   isCustomDaysRecurrence,
   MONDAY_FIRST_DAYS,
   parseCustomRecurrenceDays,
+  splitRecurrence,
 } from "@/lib/recurrence";
 import { getProfileSlotClasses } from "@/lib/themes";
 import type {
+  BaseRecurrenceFrequency,
   ProjectedCalendarItem,
   RecurrenceFrequency,
 } from "@/types/calendar";
+
+function formatReminderLabel(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined) return "Sin recordatorio";
+  if (minutes === 0) return "A la hora del evento";
+  if (minutes < 60) return `${minutes} minutos antes`;
+  if (minutes === 60) return "1 hora antes";
+  if (minutes === 1440) return "1 día antes";
+  if (minutes === 4320) return "3 días antes";
+  if (minutes === 10080) return "1 semana antes";
+  if (minutes >= 1440 && minutes % 1440 === 0) {
+    return `${minutes / 1440} días antes`;
+  }
+  const hours = Math.round(minutes / 60);
+  return `${hours} horas antes`;
+}
 
 const STANDARD_RECURRENCE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "none", label: "No se repite" },
@@ -127,8 +146,9 @@ function ItemDetailModalInner({
   );
   const [location, setLocation] = useState(sourceEvent?.location ?? "");
   const initialRec = sourceEvent?.recurrence ?? "none";
+  const parsedInitialRec = splitRecurrence(initialRec);
   const [recurrence, setRecurrence] = useState<string>(
-    isCustomDaysRecurrence(initialRec) ? "custom" : initialRec,
+    isCustomDaysRecurrence(initialRec) ? "custom" : parsedInitialRec.base,
   );
   const [customDays, setCustomDays] = useState<number[]>(() =>
     isCustomDaysRecurrence(initialRec)
@@ -149,12 +169,15 @@ function ItemDetailModalInner({
     sourceEvent && sourceEvent.recurrence !== "none",
   );
 
-  const resolveEditedRecurrence = (): RecurrenceFrequency =>
-    recurrence === "custom"
-      ? customDays.length > 0
-        ? encodeCustomRecurrenceDays(customDays)
-        : "none"
-      : (recurrence as RecurrenceFrequency);
+  const resolveEditedRecurrence = (): RecurrenceFrequency => {
+    const base: BaseRecurrenceFrequency =
+      recurrence === "custom"
+        ? customDays.length > 0
+          ? encodeCustomRecurrenceDays(customDays)
+          : "none"
+        : (recurrence as BaseRecurrenceFrequency);
+    return encodeRecurrenceWithUntil(base, parsedInitialRec.until);
+  };
 
   const resolveReminderMinutes = (): number | null =>
     reminderMinutes === "none" ? null : Number(reminderMinutes);
@@ -688,6 +711,16 @@ function ItemDetailModalInner({
               <div className="text-muted-foreground flex items-center gap-2.5">
                 <Repeat className="text-primary h-4 w-4" />
                 <span>{formatRecurrenceLabel(sourceEvent.recurrence)}</span>
+              </div>
+            )}
+
+            {sourceEvent && (
+              <div className="text-muted-foreground flex items-center gap-2.5">
+                <Bell className="text-primary h-4 w-4" />
+                <span>
+                  Recordatorio:{" "}
+                  {formatReminderLabel(sourceEvent.reminderMinutes)}
+                </span>
               </div>
             )}
 

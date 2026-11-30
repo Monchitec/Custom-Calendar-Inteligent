@@ -5,49 +5,129 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   AlarmClock,
+  Bell,
   CalendarDays,
+  CalendarHeart,
   CheckSquare,
+  ChevronLeft,
   CreditCard,
+  Home,
   Moon,
   Plus,
   Settings,
   Sparkles,
   Sun,
+  User,
 } from "lucide-react";
+import { UserAccountMenu } from "@/components/auth/UserAccountMenu";
 import { useCalendarData } from "@/components/shared/providers/CalendarDataProvider";
 import { useTheme } from "@/components/shared/providers/ThemeProvider";
 import { Button } from "@/components/shared/ui/Button";
 import { useClock } from "@/hooks/useClock";
+import {
+  computeAnniversaryInfo,
+  isAnniversaryEvent,
+} from "@/lib/anniversaries";
 import { cn } from "@/lib/cn";
 import { clampDayOfMonth, formatShortDate, toMonthKey } from "@/lib/dates";
 import { getBillOccurrenceKey, getBillStatus } from "@/lib/recurrence";
-import { UserAccountMenu } from "@/components/auth/UserAccountMenu";
+import type { AppModuleId } from "@/types/alarms";
 import { ActiveReminderToast } from "./ActiveReminderToast";
 import { NotificationPopover } from "./NotificationPopover";
 import { QuickAddModal } from "./QuickAddModal";
 import { RingingAlarmBanner } from "./RingingAlarmBanner";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Calendario", icon: CalendarDays },
-  { href: "/tareas", label: "Mis Tareas", icon: CheckSquare },
-  { href: "/pagos", label: "Pagos", icon: CreditCard },
-  { href: "/alarmas", label: "Alarmas", icon: AlarmClock },
-  { href: "/configuracion", label: "Ajustes", icon: Settings },
-] as const;
+interface ModuleNavItem {
+  id: AppModuleId;
+  href: string;
+  label: string;
+  icon: typeof CalendarDays;
+}
+
+const APP_MODULES: ModuleNavItem[] = [
+  {
+    id: "calendar",
+    href: "/",
+    label: "Calendario",
+    icon: CalendarDays,
+  },
+  {
+    id: "tasks",
+    href: "/tareas",
+    label: "Mis Tareas",
+    icon: CheckSquare,
+  },
+  {
+    id: "bills",
+    href: "/pagos",
+    label: "Pagos",
+    icon: CreditCard,
+  },
+  {
+    id: "anniversaries",
+    href: "/aniversarios",
+    label: "Aniversarios",
+    icon: CalendarHeart,
+  },
+  {
+    id: "alarms",
+    href: "/alarmas",
+    label: "Alarmas",
+    icon: AlarmClock,
+  },
+];
+
+const MOBILE_SUBPAGE_HEADER: Array<{
+  prefix: string;
+  title: string;
+  backHref: string;
+}> = [
+  { prefix: "/tareas", title: "Mis Tareas", backHref: "/" },
+  { prefix: "/pagos", title: "Pagos", backHref: "/" },
+  { prefix: "/aniversarios", title: "Aniversarios", backHref: "/" },
+  { prefix: "/configuracion", title: "Ajustes", backHref: "/me" },
+];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const clock = useClock();
   const { config, toggleMode } = useTheme();
-  const { tasks, bills, alarms, openQuickAdd } = useCalendarData();
+  const {
+    events,
+    tasks,
+    bills,
+    alarms,
+    unreadNotificationsCount,
+    preferences,
+    openQuickAdd,
+  } = useCalendarData();
 
-  const isCalendarRoot = pathname === "/";
+  const visibleModules = useMemo(() => {
+    const hidden = new Set(preferences.hiddenModules ?? []);
+    return APP_MODULES.filter((m) => m.id === "calendar" || !hidden.has(m.id));
+  }, [preferences.hiddenModules]);
+
+  const isCalendarRoot = pathname === "/" || pathname.startsWith("/calendario");
+
+  const isMobileRootTab =
+    pathname === "/" ||
+    pathname.startsWith("/alarmas") ||
+    pathname.startsWith("/notificaciones") ||
+    pathname.startsWith("/me");
+
+  const mobileSubpage = MOBILE_SUBPAGE_HEADER.find((s) =>
+    pathname.startsWith(s.prefix),
+  );
+
   const hideTopHeader =
     isCalendarRoot ||
     pathname.startsWith("/tareas") ||
     pathname.startsWith("/pagos") ||
+    pathname.startsWith("/aniversarios") ||
     pathname.startsWith("/alarmas") ||
-    pathname.startsWith("/configuracion");
+    pathname.startsWith("/notificaciones") ||
+    pathname.startsWith("/configuracion") ||
+    pathname.startsWith("/me");
 
   const pendingTasksCount = useMemo(
     () => tasks.filter((t) => !t.completed).length,
@@ -79,6 +159,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return count;
   }, [bills, clock.now, clock.ready, clock.todayKey]);
 
+  const soonAnniversariesCount = useMemo(() => {
+    if (!clock.ready) return 0;
+    let count = 0;
+    for (const ev of events) {
+      if (!isAnniversaryEvent(ev)) continue;
+      if (ev.reminderMinutes === null || ev.reminderMinutes === undefined) {
+        continue;
+      }
+      const leadDays = Math.floor(ev.reminderMinutes / 1440);
+      const info = computeAnniversaryInfo(ev, clock.todayKey);
+      if (info.daysUntil <= leadDays) count += 1;
+    }
+    return count;
+  }, [events, clock.ready, clock.todayKey]);
+
   const activeAlarmsCount = useMemo(
     () => alarms.filter((a) => a.enabled).length,
     [alarms],
@@ -87,9 +182,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const getBadgeCount = (href: string): number => {
     if (href === "/tareas") return pendingTasksCount;
     if (href === "/pagos") return urgentBillsCount;
+    if (href === "/aniversarios") return soonAnniversariesCount;
     if (href === "/alarmas") return activeAlarmsCount;
     return 0;
   };
+
+  const isRouteActive = (href: string) =>
+    href === "/"
+      ? pathname === "/" || pathname.startsWith("/calendario")
+      : pathname.startsWith(href);
 
   if (
     pathname.startsWith("/login") ||
@@ -99,9 +200,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  const settingsActive = pathname.startsWith("/configuracion");
+
   return (
     <div className="bg-background text-foreground flex min-h-screen w-full">
-      {/* Sidebar Rail compacto estilo Dragon Touch (como en Imagen 2: ícono + etiqueta limpia, sin robar ancho) */}
+      {/* Sidebar Rail escalable estilo Dragon Touch (solo escritorio >= md) */}
       <aside
         aria-label="Navegación principal"
         className="border-border bg-surface sticky top-0 hidden h-screen w-22 shrink-0 flex-col items-center border-r px-2 py-4 md:flex"
@@ -109,19 +212,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link
           href="/"
           title="Mi Calendario"
-          className="bg-primary text-primary-foreground flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm transition-transform hover:scale-105"
+          className="bg-primary text-primary-foreground flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-sm transition-transform hover:scale-105"
         >
           <Sparkles className="h-5 w-5" />
         </Link>
 
-        {/* Secciones tipo Rail Dragon Touch */}
-        <nav className="mt-5 flex w-full flex-1 flex-col items-center gap-2">
-          {NAV_ITEMS.map((item) => {
+        <nav
+          aria-label="Módulos"
+          className="mt-4 flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto py-1"
+        >
+          {visibleModules.map((item) => {
             const Icon = item.icon;
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+            const active = isRouteActive(item.href);
             const count = getBadgeCount(item.href);
 
             return (
@@ -130,14 +232,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative flex w-full flex-col items-center justify-center gap-1 rounded-2xl py-2.5 text-[11px] transition-all",
+                  "group relative flex w-full shrink-0 flex-col items-center justify-center gap-1 rounded-2xl py-2.5 text-[11px] transition-all",
                   active
                     ? "border-l-primary bg-card text-primary border-l-[3px] font-extrabold shadow-2xs"
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground font-semibold",
                 )}
               >
                 <Icon className="h-5 w-5 shrink-0" />
-                <span className="leading-none">{item.label}</span>
+                <span className="max-w-full truncate px-1 leading-none">
+                  {item.label}
+                </span>
                 {count > 0 && item.href !== "/" && (
                   <span
                     className={cn(
@@ -155,9 +259,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Cuenta de usuario y Modo Claro / Oscuro */}
-        <div className="mt-auto flex flex-col items-center gap-2">
+        <div className="border-border/60 mt-2 flex w-full shrink-0 flex-col items-center gap-2 border-t pt-2.5">
+          <Link
+            href="/configuracion"
+            aria-current={settingsActive ? "page" : undefined}
+            className={cn(
+              "group relative flex w-full flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] transition-all",
+              settingsActive
+                ? "border-l-primary bg-card text-primary border-l-[3px] font-extrabold shadow-2xs"
+                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground font-semibold",
+            )}
+          >
+            <Settings className="h-5 w-5 shrink-0" />
+            <span className="leading-none">Ajustes</span>
+          </Link>
+
           <UserAccountMenu />
+
           <button
             type="button"
             onClick={toggleMode}
@@ -167,7 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ? "Cambiar a modo claro"
                 : "Cambiar a modo oscuro"
             }
-            className="border-border bg-card text-foreground hover:bg-card-hover flex h-11 w-14 cursor-pointer flex-col items-center justify-center rounded-2xl border transition-colors"
+            className="border-border bg-card text-foreground hover:bg-card-hover flex h-10 w-14 cursor-pointer flex-col items-center justify-center rounded-2xl border transition-colors"
           >
             {config.mode === "dark" ? (
               <Sun className="text-warning h-4 w-4" />
@@ -179,8 +297,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Área principal */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-        {/* Cabecera de fecha/hora oculta en Calendario (usa su cabecera unificada), Mis Tareas y Pagos para ganar espacio */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col md:pb-0",
+          isMobileRootTab ? "pb-20" : "pb-4",
+        )}
+      >
+        {/* Cabecera móvil compacta con botón Volver (<) para sub-módulos */}
+        {mobileSubpage && (
+          <header className="border-border bg-card/95 sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-3 py-2.5 backdrop-blur-md md:hidden">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Link
+                href={mobileSubpage.backHref}
+                aria-label="Volver"
+                className="text-foreground hover:bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Link>
+              <span className="text-foreground truncate text-base font-extrabold tracking-tight">
+                {mobileSubpage.title}
+              </span>
+            </div>
+            <NotificationPopover />
+          </header>
+        )}
+
         {!hideTopHeader && (
           <header className="border-border bg-card/90 sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md sm:px-6">
             <div className="flex items-baseline gap-2.5">
@@ -216,41 +357,81 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Navegación inferior móvil */}
-      <nav
-        aria-label="Navegación móvil"
-        className="border-border bg-surface/95 fixed right-0 bottom-0 left-0 z-30 grid grid-cols-5 border-t px-1.5 py-1.5 backdrop-blur-md md:hidden"
-      >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
-          const count = getBadgeCount(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-semibold transition-colors",
-                active
-                  ? "bg-primary-soft text-primary"
-                  : "text-muted-foreground",
-              )}
-            >
-              <Icon className="h-5 w-5" />
-              <span>{item.label}</span>
-              {count > 0 && item.href !== "/" && (
-                <span className="bg-primary text-primary-foreground absolute top-1.5 right-3 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums">
-                  {count}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
+      {/* Barra inferior móvil fija de 4 íconos: Inicio, Alarmas, Avisos, Me (solo en pantallas raíz) */}
+      {isMobileRootTab && (
+        <nav
+          aria-label="Navegación móvil"
+          className="border-border bg-surface/95 fixed right-0 bottom-0 left-0 z-30 grid grid-cols-4 border-t px-1.5 py-1.5 backdrop-blur-md md:hidden"
+        >
+          <Link
+            href="/"
+            aria-current={pathname === "/" ? "page" : undefined}
+            className={cn(
+              "relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-semibold transition-colors",
+              pathname === "/"
+                ? "bg-primary-soft text-primary"
+                : "text-muted-foreground",
+            )}
+          >
+            <Home className="h-5 w-5" />
+            <span>Inicio</span>
+          </Link>
+
+          <Link
+            href="/alarmas"
+            aria-current={pathname.startsWith("/alarmas") ? "page" : undefined}
+            className={cn(
+              "relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-semibold transition-colors",
+              pathname.startsWith("/alarmas")
+                ? "bg-primary-soft text-primary"
+                : "text-muted-foreground",
+            )}
+          >
+            <AlarmClock className="h-5 w-5" />
+            <span>Alarmas</span>
+            {activeAlarmsCount > 0 && (
+              <span className="bg-primary text-primary-foreground absolute top-1.5 right-4 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums">
+                {activeAlarmsCount}
+              </span>
+            )}
+          </Link>
+
+          <Link
+            href="/notificaciones"
+            aria-current={
+              pathname.startsWith("/notificaciones") ? "page" : undefined
+            }
+            className={cn(
+              "relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-semibold transition-colors",
+              pathname.startsWith("/notificaciones")
+                ? "bg-primary-soft text-primary"
+                : "text-muted-foreground",
+            )}
+          >
+            <Bell className="h-5 w-5" />
+            <span>Avisos</span>
+            {unreadNotificationsCount > 0 && (
+              <span className="bg-primary text-primary-foreground absolute top-1.5 right-4 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums">
+                {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+              </span>
+            )}
+          </Link>
+
+          <Link
+            href="/me"
+            aria-current={pathname.startsWith("/me") ? "page" : undefined}
+            className={cn(
+              "relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-semibold transition-colors",
+              pathname.startsWith("/me")
+                ? "bg-primary-soft text-primary"
+                : "text-muted-foreground",
+            )}
+          >
+            <User className="h-5 w-5" />
+            <span>Me</span>
+          </Link>
+        </nav>
+      )}
 
       <QuickAddModal />
       <RingingAlarmBanner />

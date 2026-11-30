@@ -2,7 +2,7 @@ import type { CalendarColorSlot, ProfileColorSlot } from "./theme";
 
 export type CalendarView = "month" | "week" | "agenda" | "day";
 
-export type RecurrenceFrequency =
+export type BaseRecurrenceFrequency =
   | "none"
   | "daily"
   | "weekdays"
@@ -11,6 +11,10 @@ export type RecurrenceFrequency =
   | "monthly"
   | "yearly"
   | `days:${string}`;
+
+export type RecurrenceFrequency =
+  | BaseRecurrenceFrequency
+  | `${Exclude<BaseRecurrenceFrequency, "none">}|until:${string}`;
 
 export type ProfileIconName =
   | "briefcase"

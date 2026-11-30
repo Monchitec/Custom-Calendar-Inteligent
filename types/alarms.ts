@@ -23,6 +23,13 @@ export interface NotificationItem {
   link?: string;
 }
 
+export type AppModuleId =
+  | "calendar"
+  | "tasks"
+  | "bills"
+  | "anniversaries"
+  | "alarms";
+
 export interface ReminderPreferences {
   defaultSound: AlarmSoundId;
   volume: number; // 0..1
@@ -30,4 +37,6 @@ export interface ReminderPreferences {
   defaultEventLeadMinutes: number;
   defaultBillLeadDays: number;
   browserNotificationsEnabled: boolean;
+  /** Módulos ocultos por el usuario en la barra lateral (Calendario siempre visible) */
+  hiddenModules?: AppModuleId[];
 }

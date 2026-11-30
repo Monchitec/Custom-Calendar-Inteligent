@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   CalendarClock,
   CalendarDays,
@@ -8,6 +9,8 @@ import {
   ChevronRight,
   Columns3,
   LayoutGrid,
+  MoreHorizontal,
+  Plus,
   Search,
 } from "lucide-react";
 import { NotificationPopover } from "@/components/shared/layout/NotificationPopover";
@@ -33,10 +36,7 @@ import { type CalendarFilterState, ProfileStrip } from "./ProfileStrip";
 import { DayDrawer } from "./DayDrawer";
 import { DayView } from "./DayView";
 import { ItemDetailModal } from "./ItemDetailModal";
-import {
-  ItemQuickPopover,
-  type PopoverAnchorRect,
-} from "./ItemQuickPopover";
+import { ItemQuickPopover, type PopoverAnchorRect } from "./ItemQuickPopover";
 import { MonthGrid } from "./MonthGrid";
 import { WeeklyBoardView } from "./WeeklyBoardView";
 import { WeekView } from "./WeekView";
@@ -75,7 +75,11 @@ function matchesCalendarFilter(
   return filter.profileIds.includes(item.profileId);
 }
 
-export function CalendarBoard() {
+export function CalendarBoard({
+  mobileFocused = false,
+}: {
+  mobileFocused?: boolean;
+}) {
   const clock = useClock();
   const {
     hydrated,
@@ -88,7 +92,10 @@ export function CalendarBoard() {
     openQuickAdd,
   } = useCalendarData();
 
-  const [view, setView] = useState<CalendarView>("day");
+  const [view, setView] = useState<CalendarView>(
+    mobileFocused ? "month" : "day",
+  );
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   const [filter, setFilter] = useState<CalendarFilterState>({ mode: "all" });
   const [anchorKeyOverride, setAnchorKeyOverride] = useState<string | null>(
     null,
@@ -322,8 +329,145 @@ export function CalendarBoard() {
 
   return (
     <div className="flex flex-1 flex-col">
+      {/* Cabecera enfocada para móvil estilo eCalendar (cuando entra desde tarjeta Calendario) */}
+      {mobileFocused && (
+        <header className="border-border bg-card/95 sticky top-0 z-30 border-b px-3 pt-2.5 pb-2.5 backdrop-blur-md md:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Link
+                href="/"
+                aria-label="Volver al inicio"
+                className="text-foreground hover:bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleGoToday}
+                title={isAwayFromToday ? "Volver a hoy" : undefined}
+                className="text-foreground truncate text-left text-lg font-extrabold tracking-tight"
+              >
+                {periodLabel}
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              {isAwayFromToday && (
+                <button
+                  type="button"
+                  onClick={handleGoToday}
+                  className="bg-primary-soft text-primary cursor-pointer rounded-xl px-2.5 py-1 text-xs font-bold"
+                >
+                  Hoy
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileOptionsOpen((prev) => !prev)}
+                aria-expanded={mobileOptionsOpen}
+                aria-label="Opciones y filtros"
+                className={cn(
+                  "flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition-colors",
+                  mobileOptionsOpen
+                    ? "bg-primary-soft text-primary"
+                    : "text-foreground hover:bg-muted",
+                )}
+              >
+                <MoreHorizontal className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Fila 2: <  [ Mes | Semana ]  > */}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => handleNavigate(-1)}
+              aria-label="Periodo anterior"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            <div
+              role="tablist"
+              aria-label="Vista rápida móvil"
+              className="border-border bg-surface grid max-w-xs flex-1 grid-cols-2 rounded-full border p-1"
+            >
+              {(
+                [
+                  { id: "month", label: "Mes" },
+                  { id: "week", label: "Semana" },
+                ] as const
+              ).map((item) => {
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setView(item.id)}
+                    className={cn(
+                      "min-h-8 cursor-pointer rounded-full px-3 text-xs font-bold transition-all",
+                      active
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleNavigate(1)}
+              aria-label="Periodo siguiente"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {mobileOptionsOpen && (
+            <div className="border-border/70 mt-2.5 flex items-center justify-between gap-2 border-t pt-2.5">
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: "day", label: "Día" },
+                    { id: "agenda", label: "Agenda" },
+                  ] as const
+                ).map((extra) => (
+                  <button
+                    key={extra.id}
+                    type="button"
+                    onClick={() => setView(extra.id)}
+                    className={cn(
+                      "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors",
+                      view === extra.id
+                        ? "border-primary bg-primary-soft text-primary"
+                        : "border-border bg-surface text-muted-foreground",
+                    )}
+                  >
+                    {extra.label}
+                  </button>
+                ))}
+              </div>
+              <NotificationPopover />
+            </div>
+          )}
+        </header>
+      )}
+
       {/* Cabecera responsiva en 1 sola fila tanto en móvil como en escritorio */}
-      <header className="border-border bg-card/95 sticky top-0 z-30 border-b px-2 py-2 backdrop-blur-md sm:px-6 sm:py-2.5">
+      <header
+        className={cn(
+          "border-border bg-card/95 sticky top-0 z-30 border-b px-2 py-2 backdrop-blur-md sm:px-6 sm:py-2.5",
+          mobileFocused && "hidden md:block",
+        )}
+      >
         <div className="flex items-center justify-between gap-1.5 md:gap-3">
           {/* Bloque izquierdo: Hora (en sm+) + navegación de periodo */}
           <div className="flex min-w-0 items-center gap-1 sm:gap-2.5">
@@ -471,12 +615,16 @@ export function CalendarBoard() {
       </header>
 
       {/* Barra inteligente de filtros */}
-      <ProfileStrip
-        profiles={profiles}
-        unfilteredItems={unfilteredRangeItems}
-        filter={filter}
-        onChangeFilter={setFilter}
-      />
+      <div
+        className={cn(mobileFocused && !mobileOptionsOpen && "hidden md:block")}
+      >
+        <ProfileStrip
+          profiles={profiles}
+          unfilteredItems={unfilteredRangeItems}
+          filter={filter}
+          onChangeFilter={setFilter}
+        />
+      </div>
 
       {/* Lienzo principal: casi borde a borde en móvil (más ancho para las 7 cajas) y aireado en desktop */}
       <div className="flex-1 px-1.5 pb-2 sm:px-6 sm:pb-4">
@@ -485,6 +633,7 @@ export function CalendarBoard() {
             anchorDate={anchorDate}
             todayKey={todayKey}
             itemsByDate={itemsByDate}
+            fullHeightMobile={mobileFocused}
             onOpenDayDrawer={handleOpenDayDrawer}
             onQuickAddForDate={(key) => openQuickAdd("event", key)}
             onSelectItem={handleSelectItem}
@@ -571,6 +720,17 @@ export function CalendarBoard() {
           setModalInitialEditing(false);
         }}
       />
+
+      {mobileFocused && (view === "week" || view === "day") && (
+        <button
+          type="button"
+          onClick={() => openQuickAdd("event", selectedDateKey)}
+          aria-label="Nuevo evento"
+          className="bg-primary text-primary-foreground fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl transition-transform active:scale-95 md:hidden"
+        >
+          <Plus className="h-7 w-7" />
+        </button>
+      )}
     </div>
   );
 }

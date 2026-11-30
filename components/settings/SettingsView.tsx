@@ -2,16 +2,24 @@
 
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Bell, Download, Palette, Upload, Users } from "lucide-react";
+import {
+  Bell,
+  Download,
+  LayoutGrid,
+  Palette,
+  Upload,
+  Users,
+} from "lucide-react";
 import { useCalendarData } from "@/components/shared/providers/CalendarDataProvider";
 import { Button } from "@/components/shared/ui/Button";
 import { cn } from "@/lib/cn";
 import { buildIcsCalendar, parseIcsEvents } from "@/lib/ics";
+import { ModulesSettingsPanel } from "./ModulesSettingsPanel";
 import { NotificationsSettingsPanel } from "./NotificationsSettingsPanel";
 import { ProfileCustomizer } from "./ProfileCustomizer";
 import { ThemeSelector } from "./ThemeSelector";
 
-type SettingsTab = "perfiles" | "apariencia" | "notificaciones";
+type SettingsTab = "perfiles" | "modulos" | "apariencia" | "notificaciones";
 
 const TABS: Array<{
   id: SettingsTab;
@@ -19,6 +27,7 @@ const TABS: Array<{
   icon: typeof Palette;
 }> = [
   { id: "perfiles", label: "Perfiles", icon: Users },
+  { id: "modulos", label: "Módulos", icon: LayoutGrid },
   { id: "apariencia", label: "Apariencia y Temas", icon: Palette },
   { id: "notificaciones", label: "Notificaciones", icon: Bell },
 ];
@@ -27,11 +36,13 @@ export function SettingsView() {
   const searchParams = useSearchParams();
   const initialParam = searchParams.get("tab");
   const initialTab: SettingsTab =
-    initialParam === "apariencia"
-      ? "apariencia"
-      : initialParam === "notificaciones"
-        ? "notificaciones"
-        : "perfiles";
+    initialParam === "modulos"
+      ? "modulos"
+      : initialParam === "apariencia"
+        ? "apariencia"
+        : initialParam === "notificaciones"
+          ? "notificaciones"
+          : "perfiles";
 
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const { events, profiles, addEvent } = useCalendarData();
@@ -121,6 +132,7 @@ export function SettingsView() {
       </div>
 
       {tab === "perfiles" && <ProfileCustomizer />}
+      {tab === "modulos" && <ModulesSettingsPanel />}
       {tab === "apariencia" && <ThemeSelector />}
       {tab === "notificaciones" && <NotificationsSettingsPanel />}
 

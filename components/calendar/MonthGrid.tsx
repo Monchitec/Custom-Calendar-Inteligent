@@ -18,6 +18,7 @@ interface MonthGridProps {
   anchorDate: Date;
   todayKey: string;
   itemsByDate: Map<string, ProjectedCalendarItem[]>;
+  fullHeightMobile?: boolean;
   onOpenDayDrawer: (dateKey: string) => void;
   onQuickAddForDate: (dateKey: string) => void;
   onSelectItem: (
@@ -30,6 +31,7 @@ export function MonthGrid({
   anchorDate,
   todayKey,
   itemsByDate,
+  fullHeightMobile = false,
   onOpenDayDrawer,
   onQuickAddForDate,
   onSelectItem,
@@ -41,7 +43,14 @@ export function MonthGrid({
   const headers = getWeekdayHeadersMonday();
 
   return (
-    <div className="border-border bg-card flex h-[calc(100dvh-12.5rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border shadow-xs sm:rounded-3xl md:h-[calc(100dvh-8.25rem)] md:min-h-[540px]">
+    <div
+      className={cn(
+        "border-border bg-card flex min-h-[460px] flex-col overflow-hidden rounded-2xl border shadow-xs sm:rounded-3xl md:h-[calc(100dvh-8.25rem)] md:min-h-[540px]",
+        fullHeightMobile
+          ? "h-[calc(100dvh-7.5rem)]"
+          : "h-[calc(100dvh-12.5rem)]",
+      )}
+    >
       {/* Encabezados de días */}
       <div className="border-border bg-surface/65 grid shrink-0 grid-cols-7 border-b">
         {headers.map((dayName, index) => (
@@ -84,7 +93,16 @@ export function MonthGrid({
               key={key}
               role="button"
               tabIndex={0}
-              onClick={() => setSelectedDayKey(key)}
+              onClick={() => {
+                if (
+                  typeof window !== "undefined" &&
+                  window.matchMedia("(pointer: coarse)").matches
+                ) {
+                  onOpenDayDrawer(key);
+                  return;
+                }
+                setSelectedDayKey(key);
+              }}
               onDoubleClick={() => onOpenDayDrawer(key)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -320,7 +338,7 @@ export function MonthGrid({
         onClick={() => onQuickAddForDate(todayKey)}
         aria-label="Nuevo evento"
         title="Agregar nuevo evento"
-        className="bg-primary hover:bg-primary-hover text-primary-foreground focus-visible:ring-primary fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:outline-none"
+        className="bg-primary hover:bg-primary-hover text-primary-foreground focus-visible:ring-primary fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl transition-all hover:scale-105 focus-visible:ring-2 focus-visible:outline-none active:scale-95"
       >
         <Plus className="h-7 w-7" />
       </button>

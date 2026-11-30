@@ -27,6 +27,7 @@ export const DEFAULT_PREFERENCES: ReminderPreferences = {
   defaultEventLeadMinutes: 15,
   defaultBillLeadDays: 3,
   browserNotificationsEnabled: false,
+  hiddenModules: [],
 };
 
 export function createInitialProfiles(userId?: string): Profile[] {
