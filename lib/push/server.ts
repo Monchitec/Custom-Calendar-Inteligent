@@ -31,8 +31,14 @@ function ensureVapidConfigured(): void {
   if (vapidConfigured) return;
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
-  const subject =
+  const rawSubject =
     process.env.VAPID_SUBJECT?.trim() || "mailto:noreply@calendayo.app";
+  const subject =
+    rawSubject.startsWith("mailto:") ||
+    rawSubject.startsWith("https://") ||
+    rawSubject.startsWith("http://")
+      ? rawSubject
+      : `mailto:${rawSubject}`;
 
   if (!publicKey || !privateKey) {
     throw new Error("Faltan las claves VAPID en el servidor.");

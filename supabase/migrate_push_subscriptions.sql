@@ -21,5 +21,9 @@ drop policy if exists "Users manage own push subscriptions" on public.push_subsc
 create policy "Users manage own push subscriptions"
   on public.push_subscriptions
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on table public.push_subscriptions to authenticated;
+grant all on table public.push_subscriptions to service_role;
