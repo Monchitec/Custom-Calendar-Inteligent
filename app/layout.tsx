@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/shared/layout/AppShell";
 import { CalendarDataProvider } from "@/components/shared/providers/CalendarDataProvider";
 import { ThemeProvider } from "@/components/shared/providers/ThemeProvider";
+import { PwaRegistrar } from "@/components/shared/pwa/PwaRegistrar";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -17,9 +18,23 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: "Calendayo",
   title: "Calendayo · Calendario Personal Inteligente",
   description:
     "Calendario personal interactivo con pagos recurrentes del hogar, trabajo, tareas, checklists, citas, alarmas y temas personalizables.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Calendayo",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f4f8fc",
+  viewportFit: "cover",
 };
 
 const THEME_INIT_SCRIPT = `
@@ -54,6 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-background text-foreground min-h-full">
+        <PwaRegistrar />
         <ThemeProvider>
           <CalendarDataProvider>
             <AppShell>{children}</AppShell>

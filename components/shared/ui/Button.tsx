@@ -17,10 +17,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm border border-transparent",
+    "bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm border border-transparent [[data-mode=dark]_&]:bg-primary-soft [[data-mode=dark]_&]:hover:bg-primary/20 [[data-mode=dark]_&]:text-foreground [[data-mode=dark]_&]:border-primary/20",
   secondary:
     "bg-card hover:bg-card-hover text-foreground border border-border shadow-2xs",
-  soft: "bg-primary-soft hover:bg-primary/20 text-primary border border-primary/20",
+  soft: "bg-primary-soft hover:bg-primary/20 text-primary [[data-mode=dark]_&]:text-foreground border border-primary/20",
   ghost:
     "bg-transparent hover:bg-muted text-muted-foreground hover:text-foreground border border-transparent",
   danger:

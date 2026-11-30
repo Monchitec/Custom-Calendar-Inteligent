@@ -31,12 +31,37 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function syncThemeColorMeta(): void {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const bg = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue("--background")
+    .trim();
+  if (!bg) return;
+
+  const existingMetas = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  );
+  if (existingMetas.length > 0) {
+    existingMetas.forEach((meta) => {
+      meta.content = bg;
+    });
+    return;
+  }
+
+  const meta = document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = bg;
+  document.head.appendChild(meta);
+}
+
 function applyThemeToDom(config: ThemeConfig): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.theme = config.preset;
   root.dataset.mode = config.mode;
   root.dataset.density = config.density;
+  syncThemeColorMeta();
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

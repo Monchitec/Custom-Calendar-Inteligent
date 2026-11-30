@@ -460,7 +460,7 @@ export function MobileHomeHub() {
                   type="button"
                   onClick={() => setActiveItem(item)}
                   className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-l-4 px-3.5 py-2.5 text-left transition-opacity active:opacity-80",
+                    "flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-opacity active:opacity-80",
                     slot.block,
                   )}
                 >

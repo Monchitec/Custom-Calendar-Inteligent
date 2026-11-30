@@ -62,35 +62,35 @@ export const DENSITY_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-    {
-      id: "compact",
-      label: "Compacto",
-      description: "Más eventos visibles en pantallas de escritorio.",
-    },
-    {
-      id: "comfortable",
-      label: "Equilibrado",
-      description: "Balance ideal para laptop, monitor o tablet.",
-    },
-    {
-      id: "wall",
-      label: 'Pantalla 21.5"',
-      description: "Texto y botones amplios tipo Dragon Touch de pared.",
-    },
-  ];
+  {
+    id: "compact",
+    label: "Compacto",
+    description: "Más eventos visibles en pantallas de escritorio.",
+  },
+  {
+    id: "comfortable",
+    label: "Equilibrado",
+    description: "Balance ideal para laptop, monitor o tablet.",
+  },
+  {
+    id: "wall",
+    label: 'Pantalla 21.5"',
+    description: "Texto y botones amplios tipo Dragon Touch de pared.",
+  },
+];
 
 export const CUSTOM_COLOR_SLOTS: Array<{
   slot: ProfileColorSlot;
   label: string;
 }> = [
-    { slot: "cat-1", label: "Acento 1" },
-    { slot: "cat-2", label: "Acento 2" },
-    { slot: "cat-3", label: "Acento 3" },
-    { slot: "cat-4", label: "Acento 4" },
-    { slot: "cat-5", label: "Acento 5" },
-    { slot: "cat-6", label: "Acento 6" },
-    { slot: "cat-7", label: "Acento 7" },
-  ];
+  { slot: "cat-1", label: "Acento 1" },
+  { slot: "cat-2", label: "Acento 2" },
+  { slot: "cat-3", label: "Acento 3" },
+  { slot: "cat-4", label: "Acento 4" },
+  { slot: "cat-5", label: "Acento 5" },
+  { slot: "cat-6", label: "Acento 6" },
+  { slot: "cat-7", label: "Acento 7" },
+];
 
 export interface ProfileSlotClassSet {
   pill: string;
@@ -110,7 +110,7 @@ export const PROFILE_SLOT_CLASSES: Record<
 > = {
   "cat-bills": {
     pill: "bg-cat-bills-soft text-cat-bills border-cat-bills",
-    block: "bg-cat-bills-soft/90 border-l-cat-bills text-foreground",
+    block: "bg-cat-bills-soft/90 border border-cat-bills/20 text-foreground",
     dot: "bg-cat-bills",
     badge: "bg-cat-bills-soft text-cat-bills border border-cat-bills/30",
     borderLeft: "border-l-cat-bills",
@@ -121,7 +121,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-1": {
     pill: "bg-cat-1-soft text-cat-1 border-cat-1",
-    block: "bg-cat-1-soft/90 border-l-cat-1 text-foreground",
+    block: "bg-cat-1-soft/90 border border-cat-1/20 text-foreground",
     dot: "bg-cat-1",
     badge: "bg-cat-1-soft text-cat-1 border border-cat-1/30",
     borderLeft: "border-l-cat-1",
@@ -132,7 +132,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-2": {
     pill: "bg-cat-2-soft text-cat-2 border-cat-2",
-    block: "bg-cat-2-soft/90 border-l-cat-2 text-foreground",
+    block: "bg-cat-2-soft/90 border border-cat-2/20 text-foreground",
     dot: "bg-cat-2",
     badge: "bg-cat-2-soft text-cat-2 border border-cat-2/30",
     borderLeft: "border-l-cat-2",
@@ -143,7 +143,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-3": {
     pill: "bg-cat-3-soft text-cat-3 border-cat-3",
-    block: "bg-cat-3-soft/90 border-l-cat-3 text-foreground",
+    block: "bg-cat-3-soft/90 border border-cat-3/20 text-foreground",
     dot: "bg-cat-3",
     badge: "bg-cat-3-soft text-cat-3 border border-cat-3/30",
     borderLeft: "border-l-cat-3",
@@ -154,7 +154,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-4": {
     pill: "bg-cat-4-soft text-cat-4 border-cat-4",
-    block: "bg-cat-4-soft/90 border-l-cat-4 text-foreground",
+    block: "bg-cat-4-soft/90 border border-cat-4/20 text-foreground",
     dot: "bg-cat-4",
     badge: "bg-cat-4-soft text-cat-4 border border-cat-4/30",
     borderLeft: "border-l-cat-4",
@@ -165,7 +165,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-5": {
     pill: "bg-cat-5-soft text-cat-5 border-cat-5",
-    block: "bg-cat-5-soft/90 border-l-cat-5 text-foreground",
+    block: "bg-cat-5-soft/90 border border-cat-5/20 text-foreground",
     dot: "bg-cat-5",
     badge: "bg-cat-5-soft text-cat-5 border border-cat-5/30",
     borderLeft: "border-l-cat-5",
@@ -176,7 +176,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-6": {
     pill: "bg-cat-6-soft text-cat-6 border-cat-6",
-    block: "bg-cat-6-soft/90 border-l-cat-6 text-foreground",
+    block: "bg-cat-6-soft/90 border border-cat-6/20 text-foreground",
     dot: "bg-cat-6",
     badge: "bg-cat-6-soft text-cat-6 border border-cat-6/30",
     borderLeft: "border-l-cat-6",
@@ -187,7 +187,7 @@ export const PROFILE_SLOT_CLASSES: Record<
   },
   "cat-7": {
     pill: "bg-cat-7-soft text-cat-7 border-cat-7",
-    block: "bg-cat-7-soft/90 border-l-cat-7 text-foreground",
+    block: "bg-cat-7-soft/90 border border-cat-7/20 text-foreground",
     dot: "bg-cat-7",
     badge: "bg-cat-7-soft text-cat-7 border border-cat-7/30",
     borderLeft: "border-l-cat-7",

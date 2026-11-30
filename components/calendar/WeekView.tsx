@@ -221,9 +221,9 @@ export function WeekView({
                           ? "border-border bg-card text-foreground border"
                           : item.source === "bill"
                             ? item.billPaid
-                              ? "border-success/35 border-l-success bg-success-soft/50 text-foreground border border-l-[3px]"
-                              : cn("border-l-[3px]", slot.block)
-                            : cn("border-l-[3px]", slot.block),
+                              ? "border-success/35 bg-success-soft/50 text-foreground border"
+                              : slot.block
+                            : slot.block,
                         isDone && "line-through opacity-60",
                       )}
                     >
@@ -339,7 +339,7 @@ export function WeekView({
                   const blockSurface =
                     block.item.source === "task"
                       ? "bg-card border border-border text-foreground"
-                      : cn("border-l-4", slot.block);
+                      : slot.block;
 
                   return (
                     <button
@@ -414,7 +414,7 @@ export function WeekView({
         onClick={() => onQuickAddForDate(todayKey)}
         aria-label="Nuevo evento"
         title="Agregar nuevo evento"
-        className="bg-primary hover:bg-primary-hover text-primary-foreground focus-visible:ring-primary fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:outline-none"
+        className="bg-primary hover:bg-primary-hover text-primary-foreground focus-visible:ring-primary fixed right-6 bottom-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-xl transition-all hover:scale-105 focus-visible:ring-2 focus-visible:outline-none active:scale-95"
       >
         <Plus className="h-7 w-7" />
       </button>

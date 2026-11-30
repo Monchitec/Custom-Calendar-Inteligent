@@ -186,7 +186,7 @@ export function DayView({
 
                 const cardClasses = isBill
                   ? isPaid
-                    ? "bg-success-soft/75 border-l-success text-foreground"
+                    ? "border border-success/35 bg-success-soft/75 text-foreground"
                     : slot.block
                   : slot.block;
 
@@ -206,7 +206,7 @@ export function DayView({
                   <div
                     key={item.id}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-2xl border-l-4 px-4 py-3 text-left transition-all hover:brightness-[0.98]",
+                      "flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-all hover:brightness-[0.98]",
                       cardClasses,
                       (item.completed || isPaid) && "opacity-75",
                     )}

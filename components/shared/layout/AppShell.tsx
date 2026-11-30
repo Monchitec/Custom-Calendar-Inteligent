@@ -207,12 +207,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Sidebar Rail escalable estilo Dragon Touch (solo escritorio >= md) */}
       <aside
         aria-label="Navegación principal"
-        className="border-border bg-surface sticky top-0 hidden h-screen w-22 shrink-0 flex-col items-center border-r px-2 py-4 md:flex"
+        className="border-border bg-surface sticky top-0 hidden h-screen w-24 shrink-0 flex-col items-center border-r px-2 py-4 md:flex"
       >
         <Link
           href="/"
           title="Mi Calendario"
-          className="bg-primary text-primary-foreground flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-sm transition-transform hover:scale-105"
+          className="bg-primary text-primary-foreground [[data-mode=dark]_&]:bg-primary-soft [[data-mode=dark]_&]:text-foreground [[data-mode=dark]_&]:border-primary/20 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-sm transition-transform hover:scale-105 [[data-mode=dark]_&]:border"
         >
           <Sparkles className="h-5 w-5" />
         </Link>
@@ -234,12 +234,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "group relative flex w-full shrink-0 flex-col items-center justify-center gap-1 rounded-2xl py-2.5 text-[11px] transition-all",
                   active
-                    ? "border-l-primary bg-card text-primary border-l-[3px] font-extrabold shadow-2xs"
+                    ? "border-l-primary bg-card text-primary [[data-mode=dark]_&]:text-foreground border-l-[3px] font-extrabold shadow-2xs"
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground font-semibold",
                 )}
               >
                 <Icon className="h-5 w-5 shrink-0" />
-                <span className="max-w-full truncate px-1 leading-none">
+                <span className="max-w-full truncate px-1 leading-tight">
                   {item.label}
                 </span>
                 {count > 0 && item.href !== "/" && (
@@ -266,7 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={cn(
               "group relative flex w-full flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] transition-all",
               settingsActive
-                ? "border-l-primary bg-card text-primary border-l-[3px] font-extrabold shadow-2xs"
+                ? "border-l-primary bg-card text-primary [[data-mode=dark]_&]:text-foreground border-l-[3px] font-extrabold shadow-2xs"
                 : "text-muted-foreground hover:bg-muted/70 hover:text-foreground font-semibold",
             )}
           >
@@ -300,12 +300,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col md:pb-0",
-          isMobileRootTab ? "pb-20" : "pb-4",
+          isMobileRootTab
+            ? "pb-[calc(5rem+env(safe-area-inset-bottom))]"
+            : "pb-[calc(1rem+env(safe-area-inset-bottom))]",
         )}
       >
         {/* Cabecera móvil compacta con botón Volver (<) para sub-módulos */}
         {mobileSubpage && (
-          <header className="border-border bg-card/95 sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-3 py-2.5 backdrop-blur-md md:hidden">
+          <header className="border-border bg-card/95 sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-3 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 backdrop-blur-md md:hidden">
             <div className="flex min-w-0 items-center gap-1.5">
               <Link
                 href={mobileSubpage.backHref}
@@ -361,7 +363,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {isMobileRootTab && (
         <nav
           aria-label="Navegación móvil"
-          className="border-border bg-surface/95 fixed right-0 bottom-0 left-0 z-30 grid grid-cols-4 border-t px-1.5 py-1.5 backdrop-blur-md md:hidden"
+          className="border-border bg-surface/95 fixed right-0 bottom-0 left-0 z-30 grid grid-cols-4 border-t px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
         >
           <Link
             href="/"

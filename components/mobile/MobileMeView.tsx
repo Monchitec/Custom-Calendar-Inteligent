@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { UserAccountMenu } from "@/components/auth/UserAccountMenu";
 import { useTheme } from "@/components/shared/providers/ThemeProvider";
+import { InstallAppCard } from "@/components/shared/pwa/InstallAppCard";
 
 const SETTINGS_LINKS = [
   {
@@ -96,6 +97,9 @@ export function MobileMeView() {
           </button>
         </div>
       </section>
+
+      {/* Instalar como PWA (se oculta automáticamente si ya está instalada) */}
+      <InstallAppCard />
 
       {/* Accesos directos a Ajustes */}
       <section aria-label="Opciones de configuración" className="space-y-2.5">

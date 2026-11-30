@@ -1,15 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   CalendarClock,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Columns3,
   LayoutGrid,
-  MoreHorizontal,
   Plus,
   Search,
 } from "lucide-react";
@@ -46,11 +46,11 @@ const VIEW_TABS: Array<{
   label: string;
   icon: typeof CalendarDays;
 }> = [
-  { id: "day", label: "Día", icon: CalendarClock },
-  { id: "week", label: "Semana", icon: Columns3 },
-  { id: "month", label: "Mes", icon: CalendarDays },
-  { id: "agenda", label: "Agenda", icon: LayoutGrid },
-];
+    { id: "day", label: "Día", icon: CalendarClock },
+    { id: "week", label: "Semana", icon: Columns3 },
+    { id: "month", label: "Mes", icon: CalendarDays },
+    { id: "agenda", label: "Agenda", icon: LayoutGrid },
+  ];
 
 function matchesCalendarFilter(
   item: ProjectedCalendarItem,
@@ -95,7 +95,7 @@ export function CalendarBoard({
   const [view, setView] = useState<CalendarView>(
     mobileFocused ? "month" : "day",
   );
-  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [filter, setFilter] = useState<CalendarFilterState>({ mode: "all" });
   const [anchorKeyOverride, setAnchorKeyOverride] = useState<string | null>(
     null,
@@ -103,6 +103,15 @@ export function CalendarBoard({
   const [selectedDateOverride, setSelectedDateOverride] = useState<
     string | null
   >(null);
+
+  useEffect(() => {
+    if (!mobileFocused) return;
+    return () => {
+      setAnchorKeyOverride(null);
+      setSelectedDateOverride(null);
+      setView("month");
+    };
+  }, [mobileFocused]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [prevQuickAddOpen, setPrevQuickAddOpen] = useState(quickAdd.open);
   if (quickAdd.open !== prevQuickAddOpen) {
@@ -255,8 +264,8 @@ export function CalendarBoard({
       view === "day"
         ? allProjectedItems.filter((i) => i.date === anchorKey)
         : allProjectedItems.filter(
-            (i) => i.date >= rangeStartKey && i.date <= rangeEndKey,
-          ),
+          (i) => i.date >= rangeStartKey && i.date <= rangeEndKey,
+        ),
     [allProjectedItems, view, anchorKey, rangeStartKey, rangeEndKey],
   );
 
@@ -316,7 +325,7 @@ export function CalendarBoard({
   const handleOpenDayDrawer = (dateKey: string) => {
     setSelectedDateOverride(dateKey);
     setAnchorKeyOverride(dateKey);
-    setView("day");
+    setView(mobileFocused ? "week" : "day");
     setDrawerOpen(false);
   };
 
@@ -329,70 +338,69 @@ export function CalendarBoard({
 
   return (
     <div className="flex flex-1 flex-col">
-      {/* Cabecera enfocada para móvil estilo eCalendar (cuando entra desde tarjeta Calendario) */}
+      {/* Cabecera móvil limpia estilo Google Calendar (sin ... ni flechas < >) */}
       {mobileFocused && (
         <header className="border-border bg-card/95 sticky top-0 z-30 border-b px-3 pt-2.5 pb-2.5 backdrop-blur-md md:hidden">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
+          {/* Fila 1: ← a la izquierda | Mes/Periodo + [< >] centrados | Hoy a la derecha */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div className="justify-self-start">
               <Link
                 href="/"
+                onClick={() => {
+                  handleGoToday();
+                  setView("month");
+                }}
                 aria-label="Volver al inicio"
-                className="text-foreground hover:bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors"
+                className="text-foreground hover:bg-muted flex h-9 w-9 items-center justify-center rounded-xl transition-colors"
               >
-                <ChevronLeft className="h-5 w-5" />
+                <ArrowLeft className="h-5 w-5" />
               </Link>
-              <button
-                type="button"
-                onClick={handleGoToday}
-                title={isAwayFromToday ? "Volver a hoy" : undefined}
-                className="text-foreground truncate text-left text-lg font-extrabold tracking-tight"
-              >
-                {periodLabel}
-              </button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex min-w-0 items-center justify-center gap-2">
+              <span className="text-foreground truncate text-center text-base font-extrabold tracking-tight">
+                {periodLabel}
+              </span>
+
+              <div className="border-border bg-surface inline-flex shrink-0 items-center rounded-full border p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate(-1)}
+                  aria-label="Periodo anterior"
+                  className="text-muted-foreground hover:bg-card hover:text-foreground flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate(1)}
+                  aria-label="Periodo siguiente"
+                  className="text-muted-foreground hover:bg-card hover:text-foreground flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="justify-self-end">
               {isAwayFromToday && (
                 <button
                   type="button"
                   onClick={handleGoToday}
-                  className="bg-primary-soft text-primary cursor-pointer rounded-xl px-2.5 py-1 text-xs font-bold"
+                  className="bg-primary-soft text-primary cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold transition-transform active:scale-95"
                 >
                   Hoy
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setMobileOptionsOpen((prev) => !prev)}
-                aria-expanded={mobileOptionsOpen}
-                aria-label="Opciones y filtros"
-                className={cn(
-                  "flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition-colors",
-                  mobileOptionsOpen
-                    ? "bg-primary-soft text-primary"
-                    : "text-foreground hover:bg-muted",
-                )}
-              >
-                <MoreHorizontal className="h-5 w-5" />
-              </button>
             </div>
           </div>
 
-          {/* Fila 2: <  [ Mes | Semana ]  > */}
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => handleNavigate(-1)}
-              aria-label="Periodo anterior"
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
+          {/* Fila 2: Píldora Mes | Semana centrada y limpia, sin flechas a los lados */}
+          <div className="mt-2 flex justify-center">
             <div
               role="tablist"
               aria-label="Vista rápida móvil"
-              className="border-border bg-surface grid max-w-xs flex-1 grid-cols-2 rounded-full border p-1"
+              className="border-border bg-surface grid w-full max-w-[230px] grid-cols-2 rounded-full border p-0.5"
             >
               {(
                 [
@@ -412,7 +420,7 @@ export function CalendarBoard({
                       "min-h-8 cursor-pointer rounded-full px-3 text-xs font-bold transition-all",
                       active
                         ? "bg-primary text-primary-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
+                        : "text-foreground hover:bg-muted/60",
                     )}
                   >
                     {item.label}
@@ -420,44 +428,7 @@ export function CalendarBoard({
                 );
               })}
             </div>
-
-            <button
-              type="button"
-              onClick={() => handleNavigate(1)}
-              aria-label="Periodo siguiente"
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
           </div>
-
-          {mobileOptionsOpen && (
-            <div className="border-border/70 mt-2.5 flex items-center justify-between gap-2 border-t pt-2.5">
-              <div className="flex items-center gap-1.5">
-                {(
-                  [
-                    { id: "day", label: "Día" },
-                    { id: "agenda", label: "Agenda" },
-                  ] as const
-                ).map((extra) => (
-                  <button
-                    key={extra.id}
-                    type="button"
-                    onClick={() => setView(extra.id)}
-                    className={cn(
-                      "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors",
-                      view === extra.id
-                        ? "border-primary bg-primary-soft text-primary"
-                        : "border-border bg-surface text-muted-foreground",
-                    )}
-                  >
-                    {extra.label}
-                  </button>
-                ))}
-              </div>
-              <NotificationPopover />
-            </div>
-          )}
         </header>
       )}
 
@@ -477,7 +448,7 @@ export function CalendarBoard({
               title="Ir a hoy"
               className="hidden cursor-pointer items-center text-left transition-opacity hover:opacity-80 sm:flex"
             >
-              <span className="text-primary font-mono text-base font-extrabold whitespace-nowrap tabular-nums lg:text-xl">
+              <span className="text-primary [[data-mode=dark]_&]:text-foreground font-mono text-base font-extrabold whitespace-nowrap tabular-nums lg:text-xl">
                 {clock.ready ? `${clock.timeShort} ${clock.period}` : "--:--"}
               </span>
             </button>
@@ -545,8 +516,8 @@ export function CalendarBoard({
                     className={cn(
                       "flex h-7 w-7 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all sm:h-8 sm:w-8 md:w-auto md:rounded-xl md:px-2.5 lg:px-3",
                       active
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? "bg-primary text-primary-foreground [[data-mode=dark]_&]:bg-primary-soft [[data-mode=dark]_&]:text-foreground [[data-mode=dark]_&]:border-primary/20 shadow-xs [[data-mode=dark]_&]:border"
+                        : "text-foreground hover:bg-muted/60",
                     )}
                   >
                     <Icon
@@ -584,8 +555,8 @@ export function CalendarBoard({
                     className={cn(
                       "flex h-7 w-7 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all",
                       active
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? "bg-primary text-primary-foreground [[data-mode=dark]_&]:bg-primary-soft [[data-mode=dark]_&]:text-foreground [[data-mode=dark]_&]:border-primary/20 shadow-xs [[data-mode=dark]_&]:border"
+                        : "text-foreground hover:bg-muted/60",
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -615,9 +586,7 @@ export function CalendarBoard({
       </header>
 
       {/* Barra inteligente de filtros */}
-      <div
-        className={cn(mobileFocused && !mobileOptionsOpen && "hidden md:block")}
-      >
+      <div className={cn(mobileFocused && "hidden md:block")}>
         <ProfileStrip
           profiles={profiles}
           unfilteredItems={unfilteredRangeItems}
@@ -626,8 +595,27 @@ export function CalendarBoard({
         />
       </div>
 
-      {/* Lienzo principal: casi borde a borde en móvil (más ancho para las 7 cajas) y aireado en desktop */}
-      <div className="flex-1 px-1.5 pb-2 sm:px-6 sm:pb-4">
+      {/* Lienzo principal: casi borde a borde en móvil y con soporte de swipe horizontal */}
+      <div
+        className="flex-1 px-1.5 pb-2 sm:px-6 sm:pb-4"
+        onTouchStart={(e) => {
+          if (!mobileFocused || e.touches.length !== 1) return;
+          touchStartRef.current = {
+            x: e.touches[0].clientX,
+            y: e.touches[0].clientY,
+          };
+        }}
+        onTouchEnd={(e) => {
+          if (!mobileFocused || !touchStartRef.current) return;
+          const touch = e.changedTouches[0];
+          const dx = touch.clientX - touchStartRef.current.x;
+          const dy = touch.clientY - touchStartRef.current.y;
+          touchStartRef.current = null;
+          if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            handleNavigate(dx < 0 ? 1 : -1);
+          }
+        }}
+      >
         {view === "month" && (
           <MonthGrid
             anchorDate={anchorDate}

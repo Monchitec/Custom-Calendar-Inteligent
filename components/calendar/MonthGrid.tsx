@@ -96,7 +96,8 @@ export function MonthGrid({
               onClick={() => {
                 if (
                   typeof window !== "undefined" &&
-                  window.matchMedia("(pointer: coarse)").matches
+                  window.matchMedia("(pointer: coarse), (max-width: 767px)")
+                    .matches
                 ) {
                   onOpenDayDrawer(key);
                   return;
@@ -241,9 +242,9 @@ export function MonthGrid({
                             : item.title
                         }
                         className={cn(
-                          "flex w-full min-w-0 cursor-pointer items-center justify-between gap-1 overflow-hidden rounded-sm border border-l-[3px] px-1 py-0.5 text-left text-[11px] leading-tight transition-all hover:brightness-97 sm:rounded-md sm:px-1.5",
+                          "flex w-full min-w-0 cursor-pointer items-center justify-between gap-1 overflow-hidden rounded-sm px-1 py-0.5 text-left text-[11px] leading-tight transition-all hover:brightness-97 sm:rounded-md sm:px-1.5",
                           item.billPaid
-                            ? "border-success/35 border-l-success bg-success-soft/50 opacity-80"
+                            ? "border-success/35 bg-success-soft/50 border opacity-80"
                             : slot.block,
                         )}
                       >
@@ -290,7 +291,7 @@ export function MonthGrid({
                       }}
                       title={item.title}
                       className={cn(
-                        "flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border-l-[3px] px-1 py-0.5 text-left text-[11px] leading-tight transition-all hover:brightness-96 sm:rounded-md sm:px-1.5",
+                        "flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm px-1 py-0.5 text-left text-[11px] leading-tight transition-all hover:brightness-96 sm:rounded-md sm:px-1.5",
                         slot.block,
                         isDone && "opacity-60",
                       )}

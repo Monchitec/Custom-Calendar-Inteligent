@@ -175,7 +175,7 @@ export function ProfileStrip({
           className={cn(
             "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-all",
             filter.mode === "all"
-              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+              ? "border-primary bg-primary text-primary-foreground [[data-mode=dark]_&]:border-primary/20 [[data-mode=dark]_&]:bg-primary-soft [[data-mode=dark]_&]:text-foreground shadow-xs"
               : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
           )}
         >

@@ -36,13 +36,13 @@ export function EventPill({
   const surfaceClass =
     item.source === "task"
       ? item.completed
-        ? "bg-success-soft/45 border border-success/30 border-l-4 border-l-success text-foreground"
-        : "bg-surface/90 border border-secondary/25 border-l-4 border-l-secondary text-foreground hover:bg-surface"
+        ? "bg-success-soft/45 border border-success/30 text-foreground"
+        : "bg-surface/90 border border-secondary/25 text-foreground hover:bg-surface"
       : item.source === "bill"
         ? item.billPaid
-          ? "bg-success-soft/45 border border-success/35 border-l-4 border-l-success text-foreground"
-          : cn("border-l-4 hover:brightness-98", slot.block)
-        : cn("border-l-4 hover:brightness-96", slot.block);
+          ? "bg-success-soft/45 border border-success/35 text-foreground"
+          : cn("hover:brightness-98", slot.block)
+        : cn("hover:brightness-96", slot.block);
 
   return (
     <div
