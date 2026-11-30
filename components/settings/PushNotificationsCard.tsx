@@ -18,7 +18,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-export function PushNotificationsCard() {
+export function PushNotificationsCard({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const [supported, setSupported] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -233,22 +237,34 @@ export function PushNotificationsCard() {
     }
   };
 
-  return (
-    <section className="border-border bg-card rounded-3xl border p-5 shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="bg-primary-soft text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl">
-            <BellRing className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="text-foreground text-base font-extrabold">
+  const content = (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {!embedded && (
+            <span className="bg-primary-soft text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl">
+              <BellRing className="h-5 w-5" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <h2
+              className={cn(
+                "text-foreground",
+                embedded ? "text-sm font-bold" : "text-base font-extrabold",
+              )}
+            >
               Notificaciones Push en segundo plano
             </h2>
-            <p className="text-muted-foreground text-xs">
+            <p
+              className={cn(
+                "text-muted-foreground text-xs",
+                embedded && "mt-1",
+              )}
+            >
               Recibe avisos en tu celular o PC aunque tengas Calendayo cerrado.
             </p>
             {deviceCount !== null && deviceCount > 0 && (
-              <p className="text-primary mt-1 text-xs font-semibold">
+              <p className="text-primary mt-1.5 text-xs font-semibold">
                 {deviceCount === 1
                   ? "1 dispositivo conectado"
                   : `${deviceCount} dispositivos conectados`}
@@ -257,7 +273,7 @@ export function PushNotificationsCard() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {subscribed && (
             <Button
               type="button"
@@ -302,13 +318,23 @@ export function PushNotificationsCard() {
       {feedback && (
         <p
           className={cn(
-            "mt-3 text-xs font-semibold",
+            "mt-2.5 text-xs font-semibold",
             feedback.ok ? "text-success" : "text-danger",
           )}
         >
           {feedback.message}
         </p>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return <div>{content}</div>;
+  }
+
+  return (
+    <section className="border-border bg-card rounded-3xl border p-5 shadow-xs">
+      {content}
     </section>
   );
 }

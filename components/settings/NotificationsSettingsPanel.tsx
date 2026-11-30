@@ -177,36 +177,39 @@ export function NotificationsSettingsPanel() {
             </div>
           </div>
 
-          <div className="border-border bg-surface/50 flex flex-col justify-between rounded-2xl border p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-foreground text-sm font-bold">
-                  Notificaciones del navegador
-                </p>
-                <p className="text-muted-foreground mt-1 text-xs">
-                  Recibe avisos de escritorio cuando llegue un recordatorio o
-                  suene una alarma aunque estés en otra pestaña.
-                </p>
+          <div className="border-border bg-surface/50 flex flex-col justify-between gap-4 rounded-2xl border p-4">
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-foreground text-sm font-bold">
+                    Notificaciones del navegador
+                  </p>
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    Recibe avisos de escritorio cuando llegue un recordatorio o
+                    suene una alarma aunque estés en otra pestaña.
+                  </p>
+                </div>
+                <Switch
+                  checked={preferences.browserNotificationsEnabled}
+                  onChange={(checked) =>
+                    void handleToggleBrowserNotifications(checked)
+                  }
+                  ariaLabel="Activar o desactivar notificaciones del navegador"
+                />
               </div>
-              <Switch
-                checked={preferences.browserNotificationsEnabled}
-                onChange={(checked) =>
-                  void handleToggleBrowserNotifications(checked)
-                }
-                ariaLabel="Activar o desactivar notificaciones del navegador"
-              />
+              {notifStatus && (
+                <p className="text-primary mt-2.5 text-xs font-semibold">
+                  {notifStatus}
+                </p>
+              )}
             </div>
-            {notifStatus && (
-              <p className="text-primary mt-3 text-xs font-semibold">
-                {notifStatus}
-              </p>
-            )}
+
+            <div className="border-border/70 border-t pt-4">
+              <PushNotificationsCard embedded />
+            </div>
           </div>
         </div>
       </section>
-
-      {/* Notificaciones Push en segundo plano (PWA Nivel 2) */}
-      <PushNotificationsCard />
 
       {/* Notificaciones por correo por perfil */}
       <section className="border-border bg-card rounded-3xl border p-5 shadow-xs">
