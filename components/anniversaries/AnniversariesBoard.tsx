@@ -1,16 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Cake,
-  CalendarHeart,
-  Heart,
-  Pencil,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Heart, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useCalendarData } from "@/components/shared/providers/CalendarDataProvider";
 import { Button } from "@/components/shared/ui/Button";
 import { VisualThumb } from "@/components/shared/ui/VisualThumb";
@@ -79,21 +70,6 @@ export function AnniversariesBoard() {
 
   const nextUpcoming = enriched[0] ?? null;
 
-  const stats = useMemo(() => {
-    const currentMonth = Number(todayKey.slice(5, 7));
-    let inNext30Days = 0;
-    let thisMonth = 0;
-    for (const item of enriched) {
-      if (item.info.daysUntil <= 30) inNext30Days += 1;
-      if (item.info.month === currentMonth) thisMonth += 1;
-    }
-    return {
-      total: enriched.length,
-      inNext30Days,
-      thisMonth,
-    };
-  }, [enriched, todayKey]);
-
   const openCreate = () => {
     setEditingEvent(null);
     setModalOpen(true);
@@ -122,39 +98,6 @@ export function AnniversariesBoard() {
           <Plus className="h-4 w-4" />
           Nuevo aniversario
         </Button>
-      </div>
-
-      {/* KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="border-border bg-card rounded-2xl border p-4 shadow-2xs">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-            <CalendarHeart className="text-primary h-4 w-4" />
-            <span>Total registrados</span>
-          </div>
-          <p className="text-foreground mt-2 text-2xl font-extrabold tabular-nums">
-            {stats.total}
-          </p>
-        </div>
-
-        <div className="border-border bg-card rounded-2xl border p-4 shadow-2xs">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-            <Sparkles className="text-accent h-4 w-4" />
-            <span>Próximos 30 días</span>
-          </div>
-          <p className="text-foreground mt-2 text-2xl font-extrabold tabular-nums">
-            {stats.inNext30Days}
-          </p>
-        </div>
-
-        <div className="border-border bg-card rounded-2xl border p-4 shadow-2xs">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-            <Cake className="text-secondary h-4 w-4" />
-            <span>En este mes</span>
-          </div>
-          <p className="text-foreground mt-2 text-2xl font-extrabold tabular-nums">
-            {stats.thisMonth}
-          </p>
-        </div>
       </div>
 
       {/* Destacado: Próximo festejo */}
