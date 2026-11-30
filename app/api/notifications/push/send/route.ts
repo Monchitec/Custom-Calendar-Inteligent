@@ -12,6 +12,18 @@ interface SendPushBody {
   tag?: string;
 }
 
+function sanitizeInternalUrl(raw?: string): string {
+  const trimmed = raw?.trim() || "";
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    trimmed.length <= 300
+  ) {
+    return trimmed;
+  }
+  return "/";
+}
+
 export async function POST(request: Request) {
   try {
     if (!isWebPushConfigured()) {
@@ -35,12 +47,13 @@ export async function POST(request: Request) {
     }
 
     const payload = (await request.json().catch(() => ({}))) as SendPushBody;
-    const title = payload.title?.trim() || "Calendayo";
-    const body =
+    const title = (payload.title?.trim() || "Calendayo").slice(0, 120);
+    const body = (
       payload.body?.trim() ||
-      "¡Notificaciones Push activadas! Recibirás tus avisos incluso con la app cerrada.";
-    const url = payload.url?.trim() || "/";
-    const tag = payload.tag?.trim() || "calendayo-push";
+      "¡Notificaciones Push activadas! Recibirás tus avisos incluso con la app cerrada."
+    ).slice(0, 500);
+    const url = sanitizeInternalUrl(payload.url);
+    const tag = (payload.tag?.trim() || "calendayo-push").slice(0, 100);
 
     const { data: subs, error } = await supabase
       .from("push_subscriptions")

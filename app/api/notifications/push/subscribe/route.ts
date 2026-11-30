@@ -13,6 +13,31 @@ function isMissingTableError(code?: string): boolean {
   return code === "42P01" || code === "PGRST205";
 }
 
+const EXACT_PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+
+function isAllowedPushEndpoint(raw: string): boolean {
+  if (raw.length > 1000) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password || parsed.port) return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      EXACT_PUSH_HOSTS.has(host) ||
+      host.endsWith(".push.apple.com") ||
+      host.endsWith(".notify.windows.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function GET() {
   try {
     const supabase = await createSupabaseServerClient();
@@ -74,7 +99,14 @@ export async function POST(request: Request) {
     const p256dh = payload.keys?.p256dh?.trim();
     const auth = payload.keys?.auth?.trim();
 
-    if (!endpoint || !p256dh || !auth || !endpoint.startsWith("https://")) {
+    if (
+      !endpoint ||
+      !p256dh ||
+      !auth ||
+      p256dh.length > 200 ||
+      auth.length > 100 ||
+      !isAllowedPushEndpoint(endpoint)
+    ) {
       return NextResponse.json(
         { ok: false, error: "Suscripción push inválida." },
         { status: 400 },
@@ -134,7 +166,7 @@ export async function DELETE(request: Request) {
     const payload = (await request.json()) as { endpoint?: string };
     const endpoint = payload.endpoint?.trim();
 
-    if (!endpoint) {
+    if (!endpoint || endpoint.length > 1000) {
       return NextResponse.json(
         { ok: false, error: "Falta el endpoint a eliminar." },
         { status: 400 },
