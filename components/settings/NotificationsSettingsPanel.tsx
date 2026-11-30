@@ -9,6 +9,7 @@ import { Switch } from "@/components/shared/ui/Switch";
 import { cn } from "@/lib/cn";
 import { getProfileSlotClasses } from "@/lib/themes";
 import type { Profile } from "@/types/calendar";
+import { PushNotificationsCard } from "./PushNotificationsCard";
 
 const INPUT_CLASS =
   "w-full rounded-xl bg-background border border-border px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25";
@@ -203,6 +204,9 @@ export function NotificationsSettingsPanel() {
           </div>
         </div>
       </section>
+
+      {/* Notificaciones Push en segundo plano (PWA Nivel 2) */}
+      <PushNotificationsCard />
 
       {/* Notificaciones por correo por perfil */}
       <section className="border-border bg-card rounded-3xl border p-5 shadow-xs">

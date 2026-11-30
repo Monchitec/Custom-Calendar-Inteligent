@@ -78,18 +78,57 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let data = {
+    title: "Calendayo",
+    body: "Tienes un recordatorio pendiente.",
+    url: "/",
+    tag: "calendayo-push",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+  };
+
+  try {
+    const parsed = event.data.json();
+    data = { ...data, ...parsed };
+  } catch {
+    data.body = event.data.text();
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: data.icon || "/icons/icon-192.png",
+      badge: data.badge || "/icons/icon-192.png",
+      tag: data.tag || "calendayo-push",
+      vibrate: [150, 80, 150],
+      data: {
+        url: data.url || "/",
+      },
+    }),
+  );
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const targetUrl =
+    (event.notification.data && event.notification.data.url) || "/";
+
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((clientList) => {
         for (const client of clientList) {
           if ("focus" in client) {
+            if ("navigate" in client && targetUrl !== "/") {
+              void client.navigate(targetUrl);
+            }
             return client.focus();
           }
         }
-        return self.clients.openWindow("/");
+        return self.clients.openWindow(targetUrl);
       }),
   );
 });
