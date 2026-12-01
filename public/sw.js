@@ -1,4 +1,4 @@
-const CACHE_NAME = "calendayo-pwa-v1";
+const CACHE_NAME = "calendayo-pwa-v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
@@ -103,6 +103,7 @@ self.addEventListener("push", (event) => {
       icon: data.icon || "/icons/icon-192.png",
       badge: data.badge || "/icons/icon-192.png",
       tag: data.tag || "calendayo-push",
+      renotify: true,
       vibrate: [150, 80, 150],
       data: {
         url: data.url || "/",

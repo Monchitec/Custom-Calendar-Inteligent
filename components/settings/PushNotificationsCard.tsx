@@ -209,11 +209,13 @@ export function PushNotificationsCard({
           title: "Calendayo",
           body: "¡Prueba exitosa! Así llegarán tus recordatorios con la app cerrada.",
           url: "/",
+          tag: `calendayo-test-${Date.now()}`,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         sent?: number;
+        failed?: number;
         error?: string;
       };
       if (!res.ok || !data.ok) {
@@ -222,9 +224,13 @@ export function PushNotificationsCard({
           message: data.error || "No se pudo enviar la notificación Push.",
         });
       } else {
+        const failedPart =
+          data.failed && data.failed > 0
+            ? ` (${data.failed} fallaron; desactiva y vuelve a activar en ese dispositivo)`
+            : "";
         setFeedback({
           ok: true,
-          message: `Notificación enviada a ${data.sent ?? 1} dispositivo(s).`,
+          message: `Notificación enviada a ${data.sent ?? 1} dispositivo(s)${failedPart}.`,
         });
       }
     } catch {

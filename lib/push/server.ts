@@ -74,6 +74,10 @@ export async function sendPushToSubscription(
         icon: "/icons/icon-192.png",
         badge: "/icons/icon-192.png",
       }),
+      {
+        urgency: "high",
+        TTL: 3600,
+      },
     );
     return { ok: true };
   } catch (err) {
