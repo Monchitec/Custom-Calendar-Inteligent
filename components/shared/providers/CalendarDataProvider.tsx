@@ -1233,11 +1233,12 @@ export function CalendarDataProvider({
     }
   }, [authUserId]);
 
-  const [notifClockTick, setNotifClockTick] = useState(0);
+  const [notifNow, setNotifNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    setNotifNow(new Date());
     const id = window.setInterval(() => {
-      setNotifClockTick((t) => t + 1);
+      setNotifNow(new Date());
     }, 60_000);
     return () => window.clearInterval(id);
   }, []);
@@ -1247,14 +1248,20 @@ export function CalendarDataProvider({
     historyNotifications,
     unreadTodayCount: unreadNotificationsCount,
   } = useMemo(() => {
-    void notifClockTick;
+    if (!notifNow) {
+      return {
+        todayNotifications: [],
+        historyNotifications: [],
+        unreadTodayCount: 0,
+      };
+    }
     return partitionNotifications(
       state.notifications,
       state.events,
       state.tasks,
-      new Date(),
+      notifNow,
     );
-  }, [state.notifications, state.events, state.tasks, notifClockTick]);
+  }, [state.notifications, state.events, state.tasks, notifNow]);
 
   const value = useMemo<CalendarDataContextValue>(
     () => ({
