@@ -35,7 +35,8 @@ function NotificationKindIcon({ kind }: { kind: NotificationItem["kind"] }) {
 
 export function NotificationPopover() {
   const {
-    notifications,
+    todayNotifications,
+    historyNotifications,
     alarms,
     unreadNotificationsCount,
     markNotificationRead,
@@ -44,7 +45,13 @@ export function NotificationPopover() {
   } = useCalendarData();
 
   const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"today" | "history">("today");
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const visibleNotifications =
+    activeTab === "today" ? todayNotifications : historyNotifications;
+  const totalVisibleCount =
+    todayNotifications.length + historyNotifications.length;
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +118,7 @@ export function NotificationPopover() {
                   <CheckCheck className="h-4 w-4" />
                 </Button>
               )}
-              {notifications.length > 0 && (
+              {totalVisibleCount > 0 && (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -123,6 +130,43 @@ export function NotificationPopover() {
                 </Button>
               )}
             </div>
+          </div>
+
+          <div className="border-border bg-surface/40 flex gap-1 border-b p-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("today")}
+              className={cn(
+                "flex-1 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
+                activeTab === "today"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Hoy
+              {todayNotifications.length > 0 && (
+                <span className="bg-primary-soft text-primary ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+                  {todayNotifications.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("history")}
+              className={cn(
+                "flex-1 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
+                activeTab === "history"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Historial (7 días)
+              {historyNotifications.length > 0 && (
+                <span className="bg-muted text-muted-foreground ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+                  {historyNotifications.length}
+                </span>
+              )}
+            </button>
           </div>
 
           {activeAlarms.length > 0 && (
@@ -150,24 +194,29 @@ export function NotificationPopover() {
           )}
 
           <div className="divide-border max-h-80 divide-y overflow-y-auto">
-            {notifications.length === 0 ? (
+            {visibleNotifications.length === 0 ? (
               <div className="px-6 py-8 text-center">
                 <Bell className="text-muted-foreground/50 mx-auto h-8 w-8" />
                 <p className="text-foreground mt-2 text-sm font-medium">
-                  Todo al día
+                  {activeTab === "today"
+                    ? "Todo al día"
+                    : "Sin historial reciente"}
                 </p>
                 <p className="text-muted-foreground mt-0.5 text-xs">
-                  Aquí verás avisos de pagos, citas y alarmas.
+                  {activeTab === "today"
+                    ? "No tienes avisos activos para hoy."
+                    : "Aquí aparecerán los avisos pasados de los últimos 7 días."}
                 </p>
               </div>
             ) : (
-              notifications.map((item) => (
+              visibleNotifications.map((item) => (
                 <div
                   key={item.id}
                   onClick={() => markNotificationRead(item.id)}
                   className={cn(
                     "hover:bg-card-hover flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors",
-                    !item.read && "bg-primary-soft/25",
+                    activeTab === "today" && !item.read && "bg-primary-soft/25",
+                    activeTab === "history" && "opacity-80",
                   )}
                 >
                   <div className="bg-muted mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
@@ -178,7 +227,7 @@ export function NotificationPopover() {
                       <p className="text-foreground truncate text-xs font-bold">
                         {item.title}
                       </p>
-                      {!item.read && (
+                      {activeTab === "today" && !item.read && (
                         <span className="bg-primary h-2 w-2 shrink-0 rounded-full" />
                       )}
                     </div>

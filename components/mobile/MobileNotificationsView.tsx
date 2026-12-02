@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   AlarmClock,
@@ -41,12 +42,19 @@ function formatNotifTimestamp(iso: string): string {
 
 export function MobileNotificationsView() {
   const {
-    notifications,
+    todayNotifications,
+    historyNotifications,
     unreadNotificationsCount,
     markNotificationRead,
     markAllNotificationsRead,
     clearNotifications,
   } = useCalendarData();
+
+  const [activeTab, setActiveTab] = useState<"today" | "history">("today");
+  const visibleNotifications =
+    activeTab === "today" ? todayNotifications : historyNotifications;
+  const totalVisibleCount =
+    todayNotifications.length + historyNotifications.length;
 
   return (
     <div className="space-y-4">
@@ -77,7 +85,7 @@ export function MobileNotificationsView() {
               <span className="hidden sm:inline">Marcar leídas</span>
             </Button>
           )}
-          {notifications.length > 0 && (
+          {totalVisibleCount > 0 && (
             <Button
               type="button"
               variant="ghost"
@@ -92,28 +100,71 @@ export function MobileNotificationsView() {
         </div>
       </div>
 
-      {notifications.length === 0 ? (
+      <div className="border-border bg-surface/60 flex gap-1 rounded-2xl border p-1">
+        <button
+          type="button"
+          onClick={() => setActiveTab("today")}
+          className={cn(
+            "flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition-colors",
+            activeTab === "today"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Hoy
+          {todayNotifications.length > 0 && (
+            <span className="bg-primary-soft text-primary ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+              {todayNotifications.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("history")}
+          className={cn(
+            "flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition-colors",
+            activeTab === "history"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Historial (7 días)
+          {historyNotifications.length > 0 && (
+            <span className="bg-muted text-muted-foreground ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+              {historyNotifications.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {visibleNotifications.length === 0 ? (
         <div className="border-border bg-card flex flex-col items-center justify-center rounded-3xl border border-dashed px-6 py-14 text-center">
           <div className="bg-primary-soft text-primary mb-3 flex h-14 w-14 items-center justify-center rounded-2xl">
             <Bell className="h-7 w-7" />
           </div>
           <h2 className="text-foreground text-base font-extrabold">
-            Sin notificaciones todavía
+            {activeTab === "today"
+              ? "Sin notificaciones hoy"
+              : "Sin historial reciente"}
           </h2>
           <p className="text-muted-foreground mt-1 max-w-sm text-xs">
-            Aquí aparecerán tus recordatorios de eventos, vencimientos de pagos,
-            alarmas y tareas programadas.
+            {activeTab === "today"
+              ? "Aquí aparecerán tus avisos activos de hoy (eventos, pagos, alarmas y tareas)."
+              : "Aquí verás los avisos pasados de los últimos 7 días."}
           </p>
         </div>
       ) : (
         <div className="space-y-2.5">
-          {notifications.map((n) => {
+          {visibleNotifications.map((n) => {
             const timeText = formatNotifTimestamp(n.timestamp);
             const content = (
               <div
                 className={cn(
                   "border-border bg-card flex items-start gap-3 rounded-2xl border p-3.5 transition-colors",
-                  !n.read && "border-primary/35 bg-primary-soft/25",
+                  activeTab === "today" &&
+                    !n.read &&
+                    "border-primary/35 bg-primary-soft/25",
+                  activeTab === "history" && "opacity-80",
                 )}
               >
                 <div className="bg-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
@@ -125,7 +176,7 @@ export function MobileNotificationsView() {
                     <h3 className="text-foreground truncate text-sm font-extrabold">
                       {n.title}
                     </h3>
-                    {!n.read && (
+                    {activeTab === "today" && !n.read && (
                       <span
                         aria-label="Sin leer"
                         className="bg-primary h-2 w-2 shrink-0 rounded-full"

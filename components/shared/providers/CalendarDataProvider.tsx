@@ -15,6 +15,11 @@ import {
   createInitialStoreState,
   DEFAULT_PREFERENCES,
 } from "@/lib/defaultData";
+import {
+  findNotificationIdsForEvent,
+  findNotificationIdsForTask,
+  partitionNotifications,
+} from "@/lib/notifications";
 import { projectEventOccurrences } from "@/lib/recurrence";
 import { playAlarmSound } from "@/lib/sounds";
 import { generateId, readStorage, writeStorage } from "@/lib/storage";
@@ -28,6 +33,7 @@ import {
   dbDeleteBill,
   dbDeleteChecklist,
   dbDeleteEvent,
+  dbDeleteNotifications,
   dbDeleteProfile,
   dbDeleteTask,
   dbInsertNotification,
@@ -91,6 +97,8 @@ interface CalendarDataContextValue {
   bills: RecurringBill[];
   alarms: AlarmItem[];
   notifications: NotificationItem[];
+  todayNotifications: NotificationItem[];
+  historyNotifications: NotificationItem[];
   preferences: ReminderPreferences;
   showBillsOnCalendar: boolean;
   showTasksOnCalendar: boolean;
@@ -474,7 +482,7 @@ export function CalendarDataProvider({
           timestamp: now.toISOString(),
           read: false,
           kind: "event",
-          link: "/",
+          link: `/?event=${event.id}`,
         };
         void dbInsertNotification(notif);
         setState((prev) => ({
@@ -551,7 +559,7 @@ export function CalendarDataProvider({
           timestamp: now.toISOString(),
           read: false,
           kind: "task",
-          link: "/tareas",
+          link: `/tareas?task=${task.id}`,
         };
         void dbInsertNotification(notif);
         setState((prev) => ({
@@ -775,11 +783,22 @@ export function CalendarDataProvider({
     if (target?.visualIcon) {
       void deleteIconFromSupabase(target.visualIcon);
     }
+    const notifIdsToRemove = target
+      ? findNotificationIdsForEvent(stateRef.current.notifications, target)
+      : [];
+    const removeSet = new Set(notifIdsToRemove);
     setState((prev) => ({
       ...prev,
       events: prev.events.filter((e) => e.id !== id),
+      notifications:
+        removeSet.size > 0
+          ? prev.notifications.filter((n) => !removeSet.has(n.id))
+          : prev.notifications,
     }));
     void dbDeleteEvent(id);
+    if (notifIdsToRemove.length > 0) {
+      void dbDeleteNotifications(notifIdsToRemove);
+    }
   }, []);
 
   // Tasks
@@ -826,11 +845,22 @@ export function CalendarDataProvider({
     const current = stateRef.current.tasks.find((t) => t.id === id);
     if (!current) return;
     const updated = { ...current, completed: !current.completed };
+    const notifIdsToRemove = updated.completed
+      ? findNotificationIdsForTask(stateRef.current.notifications, current)
+      : [];
+    const removeSet = new Set(notifIdsToRemove);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === id ? updated : t)),
+      notifications:
+        removeSet.size > 0
+          ? prev.notifications.filter((n) => !removeSet.has(n.id))
+          : prev.notifications,
     }));
     void dbUpsertTask(updated);
+    if (notifIdsToRemove.length > 0) {
+      void dbDeleteNotifications(notifIdsToRemove);
+    }
   }, []);
 
   const deleteTask = useCallback((id: string) => {
@@ -838,11 +868,22 @@ export function CalendarDataProvider({
     if (target?.visualIcon) {
       void deleteIconFromSupabase(target.visualIcon);
     }
+    const notifIdsToRemove = target
+      ? findNotificationIdsForTask(stateRef.current.notifications, target)
+      : [];
+    const removeSet = new Set(notifIdsToRemove);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== id),
+      notifications:
+        removeSet.size > 0
+          ? prev.notifications.filter((n) => !removeSet.has(n.id))
+          : prev.notifications,
     }));
     void dbDeleteTask(id);
+    if (notifIdsToRemove.length > 0) {
+      void dbDeleteNotifications(notifIdsToRemove);
+    }
   }, []);
 
   // Checklists
@@ -1192,15 +1233,35 @@ export function CalendarDataProvider({
     }
   }, [authUserId]);
 
-  const unreadNotificationsCount = useMemo(
-    () => state.notifications.filter((n) => !n.read).length,
-    [state.notifications],
-  );
+  const [notifClockTick, setNotifClockTick] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNotifClockTick((t) => t + 1);
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const {
+    todayNotifications,
+    historyNotifications,
+    unreadTodayCount: unreadNotificationsCount,
+  } = useMemo(() => {
+    void notifClockTick;
+    return partitionNotifications(
+      state.notifications,
+      state.events,
+      state.tasks,
+      new Date(),
+    );
+  }, [state.notifications, state.events, state.tasks, notifClockTick]);
 
   const value = useMemo<CalendarDataContextValue>(
     () => ({
       hydrated,
       ...state,
+      todayNotifications,
+      historyNotifications,
       unreadNotificationsCount,
       ringingAlarm,
       activeReminder,
@@ -1251,6 +1312,8 @@ export function CalendarDataProvider({
     [
       hydrated,
       state,
+      todayNotifications,
+      historyNotifications,
       unreadNotificationsCount,
       ringingAlarm,
       activeReminder,

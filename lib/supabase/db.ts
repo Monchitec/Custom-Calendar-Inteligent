@@ -578,6 +578,13 @@ export async function dbClearNotifications() {
   await auth.client.from("notifications").delete().neq("id", "");
 }
 
+export async function dbDeleteNotifications(ids: string[]) {
+  if (ids.length === 0) return;
+  const auth = await getAuthContext();
+  if (!auth) return;
+  await auth.client.from("notifications").delete().in("id", ids);
+}
+
 export async function dbUpdateSettings(patch: {
   preferences?: ReminderPreferences;
   theme?: ThemeConfig;
