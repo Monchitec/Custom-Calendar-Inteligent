@@ -68,7 +68,16 @@ export function AnniversariesBoard() {
     });
   }, [enriched, filterKind, search]);
 
-  const nextUpcoming = enriched[0] ?? null;
+  const currentMonthKey = todayKey.slice(0, 7);
+  const upcomingThisMonth = useMemo(
+    () =>
+      currentMonthKey
+        ? enriched.filter(
+            (item) => item.info.nextDateKey.slice(0, 7) === currentMonthKey,
+          )
+        : [],
+    [enriched, currentMonthKey],
+  );
 
   const openCreate = () => {
     setEditingEvent(null);
@@ -100,58 +109,58 @@ export function AnniversariesBoard() {
         </Button>
       </div>
 
-      {/* Destacado: Próximo festejo */}
-      {nextUpcoming && (
-        <section className="border-primary/30 bg-primary-soft/50 rounded-3xl border p-5 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-card border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border text-2xl shadow-2xs">
-                <VisualThumb
-                  value={
-                    nextUpcoming.event.visualIcon ??
-                    ANNIVERSARY_KIND_META[nextUpcoming.kind].defaultIcon
-                  }
-                  sizeClass="h-9 w-9"
-                  textClass="text-2xl"
-                  roundedClass="rounded-xl"
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="text-primary text-xs font-bold tracking-wide uppercase">
-                  Próximo festejo ·{" "}
-                  {formatCountdownLabel(nextUpcoming.info.daysUntil)}
+      {/* Destacado: Próximos festejos del mes */}
+      {upcomingThisMonth.length > 0 && (
+        <section className="border-primary/30 bg-primary-soft/50 divide-primary/15 divide-y rounded-3xl border p-5 shadow-2xs">
+          {upcomingThisMonth.map((item) => {
+            const milestone = formatMilestoneLabel(
+              item.kind,
+              item.info.turningYears,
+            );
+            return (
+              <div
+                key={item.event.id}
+                className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="bg-card border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border text-2xl shadow-2xs">
+                    <VisualThumb
+                      value={
+                        item.event.visualIcon ??
+                        ANNIVERSARY_KIND_META[item.kind].defaultIcon
+                      }
+                      sizeClass="h-9 w-9"
+                      textClass="text-2xl"
+                      roundedClass="rounded-xl"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-primary text-xs font-bold tracking-wide uppercase">
+                      Próximo festejo ·{" "}
+                      {formatCountdownLabel(item.info.daysUntil)}
+                    </div>
+                    <h2 className="text-foreground truncate text-lg font-extrabold">
+                      {item.event.title}
+                    </h2>
+                    <p className="text-muted-foreground text-xs">
+                      {formatAnniversaryDate(item.info.month, item.info.day)}
+                      {milestone ? ` · ${milestone}` : ""}
+                    </p>
+                  </div>
                 </div>
-                <h2 className="text-foreground truncate text-lg font-extrabold">
-                  {nextUpcoming.event.title}
-                </h2>
-                <p className="text-muted-foreground text-xs">
-                  {formatAnniversaryDate(
-                    nextUpcoming.info.month,
-                    nextUpcoming.info.day,
-                  )}
-                  {formatMilestoneLabel(
-                    nextUpcoming.kind,
-                    nextUpcoming.info.turningYears,
-                  )
-                    ? ` · ${formatMilestoneLabel(
-                        nextUpcoming.kind,
-                        nextUpcoming.info.turningYears,
-                      )}`
-                    : ""}
-                </p>
-              </div>
-            </div>
 
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => openEdit(nextUpcoming.event)}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Editar
-            </Button>
-          </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openEdit(item.event)}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editar
+                </Button>
+              </div>
+            );
+          })}
         </section>
       )}
 

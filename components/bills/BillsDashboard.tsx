@@ -61,7 +61,7 @@ type StatementStatusFilter = "all" | "pending" | "overdue" | "paid";
 type StatementSortField = "dueDate" | "amount" | "name";
 
 const STATEMENT_PAGE_SIZE = 8;
-const STATEMENT_COLS_STORAGE_KEY = "calendario_statement_cols_v1";
+const STATEMENT_COLS_STORAGE_KEY = "calendario_statement_cols_v2";
 
 const FREQ_LOWER_LABELS: Record<BillFrequency, string> = {
   monthly: "mensual",

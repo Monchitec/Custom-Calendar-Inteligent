@@ -451,13 +451,13 @@ export type StatementColumnKey =
   | "quickPay";
 
 export const DEFAULT_STATEMENT_COLUMNS: StatementColumnKey[] = [
-  "kind",
   "description",
-  "dueDate",
-  "frequency",
   "amount",
-  "status",
+  "dueDate",
   "quickPay",
+  "frequency",
+  "status",
+  "kind",
 ];
 
 interface BillStatementRowProps extends BillCardProps {
