@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -47,6 +48,7 @@ import type {
 } from "@/types/bills";
 import {
   BillCard,
+  BillMobileBankRow,
   BillStatementRow,
   DEFAULT_STATEMENT_COLUMNS,
   type StatementColumnKey,
@@ -284,13 +286,11 @@ export function BillsDashboard() {
     return profileFilteredBills
       .filter((bill) => doesBillApplyToMonth(bill, viewYear, viewMonth))
       .map((bill) => {
-        const dueDate = clampDayOfMonth(viewYear, viewMonth, bill.dueDay);
-        const occKey =
-          bill.frequency === "monthly" ||
-          bill.frequency === "quarterly" ||
-          bill.frequency === "yearly"
-            ? viewMonthKey
-            : getBillOccurrenceKey(bill, dueDate);
+        const dueDate =
+          bill.frequency === "once"
+            ? bill.startDate
+            : clampDayOfMonth(viewYear, viewMonth, bill.dueDay);
+        const occKey = getBillOccurrenceKey(bill, dueDate);
         const isPaid = bill.paidOccurrences.includes(occKey);
         const status: BillStatus = getBillStatus(
           isPaid,
@@ -452,146 +452,195 @@ export function BillsDashboard() {
     };
   }, [enrichedBills]);
 
+  const renderProfileSelector = (compact: boolean) => {
+    if (profiles.length === 0) return null;
+    return (
+      <div className="relative inline-flex shrink-0 items-center">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute left-1.5 flex items-center justify-center overflow-hidden rounded-full",
+            compact ? "h-5 w-5" : "h-6 w-6",
+            activeProfileSlot
+              ? activeProfileSlot.iconBg
+              : "bg-primary-soft text-primary",
+          )}
+        >
+          {activeProfile?.customImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={activeProfile.customImage}
+              alt={activeProfile.name}
+              className="h-full w-full object-cover"
+            />
+          ) : activeProfile ? (
+            <ProfileIcon
+              name={activeProfile.icon}
+              className={compact ? "h-3 w-3" : "h-3.5 w-3.5"}
+            />
+          ) : (
+            <Users className={compact ? "h-3 w-3" : "h-3.5 w-3.5"} />
+          )}
+        </span>
+
+        <select
+          aria-label="Filtrar finanzas por perfil"
+          value={activeProfileId}
+          onChange={(e) => {
+            setSelectedProfileId(e.target.value);
+            setCurrentPage(1);
+          }}
+          className={cn(
+            "cursor-pointer appearance-none rounded-full border font-extrabold shadow-2xs transition-colors focus:ring-2 focus:outline-none",
+            compact
+              ? "h-8 max-w-[125px] truncate pr-6 pl-7 text-xs"
+              : "h-9 pr-8 pl-9 text-xs sm:text-sm",
+            activeProfileSlot
+              ? activeProfileSlot.activeChip
+              : "border-border bg-card text-foreground hover:bg-muted focus:border-primary focus:ring-primary/25",
+          )}
+        >
+          {profiles.map((p) => (
+            <option
+              key={p.id}
+              value={p.id}
+              className="bg-card text-foreground"
+            >
+              {p.name}
+            </option>
+          ))}
+          {profiles.length > 1 && (
+            <option value="all" className="bg-card text-foreground">
+              Todos los perfiles
+            </option>
+          )}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute opacity-75",
+            compact ? "right-2 h-3 w-3" : "right-2.5 h-3.5 w-3.5",
+          )}
+        />
+      </div>
+    );
+  };
+
+  const renderMonthSelector = (compact: boolean) => (
+    <div
+      className={cn(
+        "border-border bg-card flex items-center gap-1 rounded-2xl border p-1 shadow-2xs",
+        compact ? "min-w-0 flex-1 justify-between px-1.5" : "w-fit",
+      )}
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setMonthOffset((m) => m - 1)}
+        aria-label="Mes anterior"
+        className={compact ? "h-8 w-8 shrink-0" : "h-7 w-7"}
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <button
+        type="button"
+        onClick={() => setMonthOffset(0)}
+        title={monthOffset !== 0 ? "Volver al mes actual" : undefined}
+        className={cn(
+          "text-center font-extrabold whitespace-nowrap tabular-nums transition-colors",
+          compact ? "min-w-0 flex-1 truncate px-2 text-sm" : "min-w-32 text-xs sm:text-sm",
+          monthOffset !== 0
+            ? "text-primary cursor-pointer hover:underline"
+            : "text-foreground cursor-default",
+        )}
+      >
+        {formatMonthYear(viewDate)}
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setMonthOffset((m) => m + 1)}
+        aria-label="Mes siguiente"
+        className={compact ? "h-8 w-8 shrink-0" : "h-7 w-7"}
+      >
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+
   return (
     <div className="space-y-3">
-      {/* Encabezado principal en una sola línea: Título + Perfil + Mes + Acciones */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      {/* Cabecera móvil compacta (< md): Volver + Pagos y Finanzas + Perfil + Campana */}
+      <header className="border-border bg-card/95 sticky top-0 z-30 -mx-4 -mt-5 flex items-center justify-between gap-2 border-b px-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 backdrop-blur-md sm:-mx-6 md:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <Link
+            href="/"
+            aria-label="Volver"
+            className="text-foreground hover:bg-muted flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </Link>
+          <h1 className="text-foreground truncate text-sm font-extrabold tracking-tight">
+            Pagos y Finanzas
+          </h1>
+          {renderProfileSelector(true)}
+        </div>
+        <NotificationPopover />
+      </header>
+
+      {/* Fila móvil de selección de mes y botón Nuevo Pago (< md) */}
+      <div className="flex items-center justify-between gap-2 md:hidden">
+        {renderMonthSelector(true)}
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => openNewModal("expense")}
+          className="shrink-0 whitespace-nowrap"
+        >
+          <Plus className="h-4 w-4" />
+          Nuevo Pago
+        </Button>
+      </div>
+
+      {/* Encabezado principal escritorio (>= md): Título + Perfil | Mes centrado | Acciones */}
+      <div className="hidden md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 justify-self-start sm:gap-3">
           <h1 className="text-foreground text-xl font-extrabold tracking-tight whitespace-nowrap sm:text-2xl">
             Pagos y Finanzas de:
           </h1>
-
-          {profiles.length > 0 && (
-            <div className="relative inline-flex items-center">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "pointer-events-none absolute left-1.5 flex h-6 w-6 items-center justify-center overflow-hidden rounded-full",
-                  activeProfileSlot
-                    ? activeProfileSlot.iconBg
-                    : "bg-primary-soft text-primary",
-                )}
-              >
-                {activeProfile?.customImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={activeProfile.customImage}
-                    alt={activeProfile.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : activeProfile ? (
-                  <ProfileIcon name={activeProfile.icon} className="h-3.5 w-3.5" />
-                ) : (
-                  <Users className="h-3.5 w-3.5" />
-                )}
-              </span>
-
-              <select
-                aria-label="Filtrar finanzas por perfil"
-                value={activeProfileId}
-                onChange={(e) => {
-                  setSelectedProfileId(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={cn(
-                  "h-9 cursor-pointer appearance-none rounded-full border pr-8 pl-9 text-xs font-extrabold shadow-2xs transition-colors focus:ring-2 focus:outline-none sm:text-sm",
-                  activeProfileSlot
-                    ? activeProfileSlot.activeChip
-                    : "border-border bg-card text-foreground hover:bg-muted focus:border-primary focus:ring-primary/25",
-                )}
-              >
-                {profiles.map((p) => (
-                  <option
-                    key={p.id}
-                    value={p.id}
-                    className="bg-card text-foreground"
-                  >
-                    {p.name}
-                  </option>
-                ))}
-                {profiles.length > 1 && (
-                  <option value="all" className="bg-card text-foreground">
-                    Todos los perfiles
-                  </option>
-                )}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 opacity-75"
-              />
-            </div>
-          )}
-
-          <div className="border-border bg-card flex w-fit items-center gap-1 rounded-2xl border p-1 shadow-2xs">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMonthOffset((m) => m - 1)}
-              aria-label="Mes anterior"
-              className="h-7 w-7"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <button
-              type="button"
-              onClick={() => setMonthOffset(0)}
-              title={monthOffset !== 0 ? "Volver al mes actual" : undefined}
-              className={cn(
-                "min-w-32 text-center text-xs font-extrabold whitespace-nowrap tabular-nums transition-colors sm:text-sm",
-                monthOffset !== 0
-                  ? "text-primary cursor-pointer hover:underline"
-                  : "text-foreground cursor-default",
-              )}
-            >
-              {formatMonthYear(viewDate)}
-            </button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setMonthOffset((m) => m + 1)}
-              aria-label="Mes siguiente"
-              className="h-7 w-7"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
+          {renderProfileSelector(false)}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => openNewModal("income")}
-            className="border-success/35 bg-success-soft text-success hover:bg-success hover:text-primary-foreground"
-          >
-            <ArrowDownLeft className="h-4 w-4" />
-            Nuevo Ingreso
-          </Button>
+        <div className="justify-self-center">{renderMonthSelector(false)}</div>
 
+        <div className="flex flex-wrap items-center gap-2 justify-self-end">
           <Button
             variant="primary"
             size="md"
             onClick={() => openNewModal("expense")}
           >
             <Plus className="h-4 w-4" />
-            Nuevo Egreso
+            Agregar pago
           </Button>
           <NotificationPopover />
         </div>
       </div>
 
       {/* 3 Tarjetas KPI: Ingresos, Egresos y Saldo Disponible */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {/* Tarjeta 1: Ingresos */}
         <section
           aria-label="Ingresos del mes"
-          className="border-border bg-card hover:border-primary/30 flex flex-col justify-between gap-1.5 rounded-2xl border px-4 py-3 shadow-2xs transition-colors"
+          className="border-border bg-card hover:border-primary/30 flex min-w-0 flex-col justify-between gap-1 rounded-2xl border px-2.5 py-2.5 shadow-2xs transition-colors sm:gap-1.5 sm:px-4 sm:py-3"
         >
-          <h2 className="text-muted-foreground text-xs font-semibold">
+          <h2 className="text-muted-foreground truncate text-[13px] font-semibold sm:text-sm">
             Ingresos
           </h2>
 
-          <p className="text-success text-xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl">
+          <p
+            title={formatCurrency(totals.totalIncome, activeCurrency)}
+            className="text-success truncate text-base leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl"
+          >
             {formatCurrency(totals.totalIncome, activeCurrency)}
           </p>
         </section>
@@ -599,13 +648,16 @@ export function BillsDashboard() {
         {/* Tarjeta 2: Egresos */}
         <section
           aria-label="Egresos del mes"
-          className="border-border bg-card hover:border-primary/30 flex flex-col justify-between gap-1.5 rounded-2xl border px-4 py-3 shadow-2xs transition-colors"
+          className="border-border bg-card hover:border-primary/30 flex min-w-0 flex-col justify-between gap-1 rounded-2xl border px-2.5 py-2.5 shadow-2xs transition-colors sm:gap-1.5 sm:px-4 sm:py-3"
         >
-          <h2 className="text-muted-foreground text-xs font-semibold">
+          <h2 className="text-muted-foreground truncate text-[13px] font-semibold sm:text-sm">
             Egresos
           </h2>
 
-          <p className="text-primary text-xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl">
+          <p
+            title={formatCurrency(totals.totalExpense, activeCurrency)}
+            className="text-primary truncate text-base leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl"
+          >
             {formatCurrency(totals.totalExpense, activeCurrency)}
           </p>
         </section>
@@ -613,15 +665,17 @@ export function BillsDashboard() {
         {/* Tarjeta 3: Saldo Disponible */}
         <section
           aria-label="Saldo Disponible"
-          className="border-border bg-card hover:border-primary/30 flex flex-col justify-between gap-1.5 rounded-2xl border px-4 py-3 shadow-2xs transition-colors"
+          className="border-border bg-card hover:border-primary/30 flex min-w-0 flex-col justify-between gap-1 rounded-2xl border px-2.5 py-2.5 shadow-2xs transition-colors sm:gap-1.5 sm:px-4 sm:py-3"
         >
-          <h2 className="text-muted-foreground text-xs font-semibold">
-            Saldo Disponible
+          <h2 className="text-muted-foreground truncate text-[13px] font-semibold sm:text-sm">
+            <span className="sm:hidden">Disponible</span>
+            <span className="hidden sm:inline">Saldo Disponible</span>
           </h2>
 
           <p
+            title={formatCurrency(totals.balance, activeCurrency)}
             className={cn(
-              "text-xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl",
+              "truncate text-base leading-tight font-extrabold tracking-tight tabular-nums sm:text-2xl",
               totals.balance > 0
                 ? "text-success"
                 : totals.balance < 0
@@ -644,15 +698,15 @@ export function BillsDashboard() {
             <span className="bg-secondary-soft text-secondary flex h-6 w-6 shrink-0 items-center justify-center rounded-lg">
               <CheckCircle2 className="h-3.5 w-3.5" />
             </span>
-            <h2 className="text-foreground text-xs leading-tight font-extrabold sm:text-sm">
+            <h2 className="text-foreground text-sm leading-tight font-extrabold sm:text-base">
               Mi deuda pagada es:
             </h2>
-            <span className="text-primary text-xs font-extrabold tabular-nums sm:text-sm">
+            <span className="text-primary text-sm font-extrabold tabular-nums sm:text-base">
               {formatCurrency(totals.paidExpense, activeCurrency)}
             </span>
           </div>
 
-          <span className="text-foreground text-xs font-bold tabular-nums sm:text-sm">
+          <span className="text-foreground text-sm font-bold tabular-nums sm:text-base">
             {formatCurrency(totals.totalExpense, activeCurrency)}
           </span>
         </div>
@@ -677,14 +731,10 @@ export function BillsDashboard() {
         </div>
       </section>
 
-      {/* Barra limpia: Título + Buscador + Selector de vista */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-foreground text-base font-extrabold sm:text-lg">
-          Estado Financiero · {formatMonthYear(viewDate)}
-        </h2>
-
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-          <div className="relative flex-1 sm:flex-initial">
+      {/* Barra de buscador y selector de vista (solo >= sm) */}
+      <div className="hidden flex-wrap items-center justify-end gap-2 sm:flex">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto">
+          <div className="relative w-full md:w-auto">
             <Search
               className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2"
               aria-hidden="true"
@@ -698,7 +748,7 @@ export function BillsDashboard() {
               }}
               placeholder="Buscar ingreso o gasto..."
               aria-label="Buscar ingreso o gasto"
-              className="border-border bg-card text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 h-9 w-full rounded-full border pr-8 pl-8 text-xs font-medium shadow-2xs transition-all focus:ring-2 focus:outline-none sm:w-56"
+              className="border-border bg-card text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 h-9 w-full rounded-full border pr-8 pl-8 text-xs font-medium shadow-2xs transition-all focus:ring-2 focus:outline-none md:w-56"
             />
             {searchQuery && (
               <button
@@ -718,7 +768,7 @@ export function BillsDashboard() {
           <div
             role="group"
             aria-label="Cambiar vista de movimientos"
-            className="border-border bg-card inline-flex items-center gap-1 rounded-full border p-1 shadow-2xs"
+            className="border-border bg-card hidden items-center gap-1 rounded-full border p-1 shadow-2xs md:inline-flex"
           >
             <button
               type="button"
@@ -758,12 +808,92 @@ export function BillsDashboard() {
           className="border-border bg-card flex flex-col overflow-hidden rounded-3xl border shadow-xs"
         >
           {/* Barra superior de filtros por Tipo, Estado y Ordenamiento */}
-          <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
-            {/* Grupo izquierdo: Todos / Ingresos / Egresos */}
+          <div className="border-border flex flex-col gap-2.5 border-b px-3.5 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
+            {/* Móvil: Tipo + Orden + Buscar en una sola fila */}
+            <div className="grid w-full grid-cols-[minmax(0,0.9fr)_minmax(0,1.05fr)_minmax(0,1.05fr)] items-center gap-1.5 sm:hidden">
+              <div className="relative min-w-0">
+                <select
+                  aria-label="Filtrar por tipo de movimiento"
+                  value={kindFilter}
+                  onChange={(e) => {
+                    setKindFilter(e.target.value as StatementKindFilter);
+                    setCurrentPage(1);
+                  }}
+                  className="border-border bg-card text-foreground focus:border-primary focus:ring-primary/25 h-8 w-full cursor-pointer appearance-none truncate rounded-full border pr-6 pl-2.5 text-[11px] font-bold tabular-nums transition-colors focus:ring-2 focus:outline-none"
+                >
+                  <option value="all">Todos ({filterCounts.all})</option>
+                  <option value="income">
+                    Ingresos ({filterCounts.incomes})
+                  </option>
+                  <option value="expense">
+                    Egresos ({filterCounts.expenses})
+                  </option>
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 h-3 w-3 -translate-y-1/2"
+                />
+              </div>
+
+              <div className="relative min-w-0">
+                <select
+                  aria-label="Ordenar movimientos por"
+                  value={sortField}
+                  onChange={(e) => {
+                    const nextField = e.target.value as StatementSortField;
+                    setSortField(nextField);
+                    setSortAsc(nextField !== "amount");
+                    setCurrentPage(1);
+                  }}
+                  className="border-border bg-card text-foreground focus:border-primary focus:ring-primary/25 h-8 w-full cursor-pointer appearance-none truncate rounded-full border pr-6 pl-2.5 text-[11px] font-semibold transition-colors focus:ring-2 focus:outline-none"
+                >
+                  <option value="dueDate">Vencimiento</option>
+                  <option value="amount">Monto</option>
+                  <option value="name">Descripción</option>
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 h-3 w-3 -translate-y-1/2"
+                />
+              </div>
+
+              <div className="relative min-w-0">
+                <Search
+                  className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Buscar..."
+                  aria-label="Buscar ingreso o gasto"
+                  className="border-border bg-card text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/25 h-8 w-full rounded-full border pr-6 pl-7 text-[11px] font-medium transition-all focus:ring-2 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Limpiar búsqueda"
+                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Escritorio: Grupo izquierdo píldoras Todos / Ingresos / Egresos */}
             <div
               role="group"
               aria-label="Filtrar por tipo de movimiento"
-              className="flex flex-wrap items-center gap-2"
+              className="hidden flex-wrap items-center gap-2 sm:flex"
             >
               <button
                 type="button"
@@ -773,7 +903,7 @@ export function BillsDashboard() {
                 }}
                 aria-pressed={kindFilter === "all"}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
+                  "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all",
                   kindFilter === "all"
                     ? "bg-primary text-primary-foreground shadow-2xs"
                     : "border-border bg-card text-foreground hover:bg-muted border",
@@ -790,7 +920,7 @@ export function BillsDashboard() {
                 }}
                 aria-pressed={kindFilter === "income"}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
+                  "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all",
                   kindFilter === "income"
                     ? "bg-success text-primary-foreground shadow-2xs"
                     : "border-border bg-card text-foreground hover:bg-muted border",
@@ -798,7 +928,7 @@ export function BillsDashboard() {
               >
                 <ArrowDownLeft
                   className={cn(
-                    "h-3.5 w-3.5",
+                    "h-3.5 w-3.5 shrink-0",
                     kindFilter === "income"
                       ? "text-primary-foreground"
                       : "text-success",
@@ -815,7 +945,7 @@ export function BillsDashboard() {
                 }}
                 aria-pressed={kindFilter === "expense"}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
+                  "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all",
                   kindFilter === "expense"
                     ? "bg-primary text-primary-foreground shadow-2xs"
                     : "border-border bg-card text-foreground hover:bg-muted border",
@@ -823,7 +953,7 @@ export function BillsDashboard() {
               >
                 <ArrowUpRight
                   className={cn(
-                    "h-3.5 w-3.5",
+                    "h-3.5 w-3.5 shrink-0",
                     kindFilter === "expense"
                       ? "text-primary-foreground"
                       : "text-primary",
@@ -833,52 +963,58 @@ export function BillsDashboard() {
               </button>
             </div>
 
-            {/* Grupo derecho: Estados (Pendientes / Vencidos / Pagados) + Ordenar por */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* Grupo derecho: Estados (Pendientes / Vencidos / Pagados) + Ordenar por (escritorio) */}
+            <div className="hidden flex-wrap items-center gap-2.5 sm:flex">
               <span
                 aria-hidden="true"
                 className="bg-border mr-1 hidden h-6 w-px xl:block"
               />
 
-              <button
-                type="button"
-                onClick={() => toggleStatusFilter("pending")}
-                aria-pressed={statusFilter === "pending"}
-                className={cn(
-                  "inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 text-xs font-bold tabular-nums transition-all",
-                  statusFilter === "pending"
-                    ? "bg-warning-soft text-warning ring-warning/50 ring-2"
-                    : "border-border bg-card text-foreground hover:bg-muted border",
-                )}
+              <div
+                role="group"
+                aria-label="Filtrar por estado"
+                className="flex items-center gap-2"
               >
-                Pendientes ({filterCounts.pending})
-              </button>
+                <button
+                  type="button"
+                  onClick={() => toggleStatusFilter("pending")}
+                  aria-pressed={statusFilter === "pending"}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center justify-center rounded-full px-2 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all sm:px-3",
+                    statusFilter === "pending"
+                      ? "bg-warning-soft text-warning ring-warning/50 ring-2"
+                      : "border-border bg-card text-foreground hover:bg-muted border",
+                  )}
+                >
+                  Pendientes ({filterCounts.pending})
+                </button>
 
-              <button
-                type="button"
-                onClick={() => toggleStatusFilter("overdue")}
-                aria-pressed={statusFilter === "overdue"}
-                className={cn(
-                  "bg-danger-soft text-danger inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 text-xs font-bold tabular-nums transition-all hover:opacity-90",
-                  statusFilter === "overdue" && "ring-danger/50 ring-2",
-                )}
-              >
-                Vencidos ({filterCounts.overdue})
-              </button>
+                <button
+                  type="button"
+                  onClick={() => toggleStatusFilter("overdue")}
+                  aria-pressed={statusFilter === "overdue"}
+                  className={cn(
+                    "bg-danger-soft text-danger inline-flex cursor-pointer items-center justify-center rounded-full px-2 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all hover:opacity-90 sm:px-3",
+                    statusFilter === "overdue" && "ring-danger/50 ring-2",
+                  )}
+                >
+                  Vencidos ({filterCounts.overdue})
+                </button>
 
-              <button
-                type="button"
-                onClick={() => toggleStatusFilter("paid")}
-                aria-pressed={statusFilter === "paid"}
-                className={cn(
-                  "bg-success-soft text-success inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 text-xs font-bold tabular-nums transition-all hover:opacity-90",
-                  statusFilter === "paid" && "ring-success/50 ring-2",
-                )}
-              >
-                Pagados ({filterCounts.paid})
-              </button>
+                <button
+                  type="button"
+                  onClick={() => toggleStatusFilter("paid")}
+                  aria-pressed={statusFilter === "paid"}
+                  className={cn(
+                    "bg-success-soft text-success inline-flex cursor-pointer items-center justify-center rounded-full px-2 py-1.5 text-xs font-bold whitespace-nowrap tabular-nums transition-all hover:opacity-90 sm:px-3",
+                    statusFilter === "paid" && "ring-success/50 ring-2",
+                  )}
+                >
+                  Pagados ({filterCounts.paid})
+                </button>
+              </div>
 
-              <div className="relative">
+              <div className="relative hidden sm:block">
                 <select
                   aria-label="Ordenar movimientos por"
                   value={sortField}
@@ -913,19 +1049,19 @@ export function BillsDashboard() {
                 {(kindFilter !== "all" ||
                   statusFilter !== "all" ||
                   searchQuery.trim() !== "") && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setKindFilter("all");
-                      setStatusFilter("all");
-                      setSearchQuery("");
-                      setCurrentPage(1);
-                    }}
-                  >
-                    Limpiar filtros
-                  </Button>
-                )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setKindFilter("all");
+                        setStatusFilter("all");
+                        setSearchQuery("");
+                        setCurrentPage(1);
+                      }}
+                    >
+                      Limpiar filtros
+                    </Button>
+                  )}
                 <Button
                   variant="soft"
                   size="sm"
@@ -938,7 +1074,25 @@ export function BillsDashboard() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* Móvil (< md): Lista limpia estilo app bancaria sin scroll horizontal */}
+              <div className="divide-border divide-y md:hidden">
+                {paginatedStatementBills.map(
+                  ({ bill, originalBill, dueDate, occKey, status }) => (
+                    <BillMobileBankRow
+                      key={bill.id}
+                      bill={bill}
+                      dueDate={dueDate}
+                      status={status}
+                      onTogglePaid={() => toggleBillPaid(bill.id, occKey)}
+                      onEdit={() => handleEditBill(originalBill)}
+                      onDelete={() => handleRequestDeleteBill(originalBill)}
+                    />
+                  ),
+                )}
+              </div>
+
+              {/* Escritorio (>= md): Tabla completa con columnas arrastrables */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[760px] border-collapse text-left">
                   <thead>
                     <tr className="border-border bg-surface/80 text-muted-foreground border-b text-xs font-bold">
@@ -950,7 +1104,7 @@ export function BillsDashboard() {
                         const labelMap: Record<StatementColumnKey, string> = {
                           kind: "Tipo",
                           description: "Descripción",
-                          dueDate: "Fecha / Vencimiento",
+                          dueDate: "F. Venc.",
                           frequency: "Frecuencia",
                           amount: "Monto",
                           status: "Estado",
@@ -993,16 +1147,16 @@ export function BillsDashboard() {
                               colKey === "kind"
                                 ? "px-4"
                                 : colKey === "quickPay" ||
-                                    colKey === "dueDate" ||
-                                    colKey === "frequency" ||
-                                    colKey === "status"
+                                  colKey === "dueDate" ||
+                                  colKey === "frequency" ||
+                                  colKey === "status"
                                   ? "px-3 text-center"
                                   : colKey === "amount"
                                     ? "px-3 text-right"
                                     : "px-3",
                               isDragging && "opacity-40",
                               isOver &&
-                                "bg-primary-soft/75 text-primary ring-primary/50 ring-2 ring-inset",
+                              "bg-primary-soft/75 text-primary ring-primary/50 ring-2 ring-inset",
                             )}
                           >
                             <div
@@ -1013,7 +1167,7 @@ export function BillsDashboard() {
                                   colKey === "dueDate" ||
                                   colKey === "frequency" ||
                                   colKey === "status") &&
-                                  "justify-center",
+                                "justify-center",
                               )}
                             >
                               <GripVertical
@@ -1085,14 +1239,13 @@ export function BillsDashboard() {
                 <p className="text-muted-foreground text-xs font-medium tabular-nums">
                   {totalPages > 1
                     ? `Mostrando ${(safePage - 1) * STATEMENT_PAGE_SIZE + 1}–${Math.min(
-                        safePage * STATEMENT_PAGE_SIZE,
-                        filteredStatementBills.length,
-                      )} de ${filteredStatementBills.length} registros`
-                    : `Mostrando ${filteredStatementBills.length} ${
-                        filteredStatementBills.length === 1
-                          ? "registro"
-                          : "registros"
-                      }`}
+                      safePage * STATEMENT_PAGE_SIZE,
+                      filteredStatementBills.length,
+                    )} de ${filteredStatementBills.length} registros`
+                    : `Mostrando ${filteredStatementBills.length} ${filteredStatementBills.length === 1
+                      ? "registro"
+                      : "registros"
+                    }`}
                 </p>
 
                 <div className="flex items-center gap-1.5">

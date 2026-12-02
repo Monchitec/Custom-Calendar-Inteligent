@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -9,6 +10,7 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  MoreVertical,
   Repeat,
   Trash2,
   Zap,
@@ -493,10 +495,10 @@ export function BillStatementRow({
     switch (colKey) {
       case "kind":
         return (
-          <td key="kind" className="px-4 py-2.5 whitespace-nowrap">
+          <td key="kind" className="px-3 py-2.5 whitespace-nowrap sm:px-4">
             {isIncome ? (
               <div className="inline-flex items-center gap-1.5">
-                <span className="bg-success-soft text-success inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
+                <span className="bg-success-soft text-success hidden h-6 w-6 shrink-0 items-center justify-center rounded-full sm:inline-flex">
                   <ArrowDownLeft className="h-3.5 w-3.5" />
                 </span>
                 <span className="bg-success-soft/65 text-success rounded-full px-2.5 py-0.5 text-xs font-bold">
@@ -505,7 +507,7 @@ export function BillStatementRow({
               </div>
             ) : (
               <div className="inline-flex items-center gap-1.5">
-                <span className="bg-primary-soft text-primary inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
+                <span className="bg-primary-soft text-primary hidden h-6 w-6 shrink-0 items-center justify-center rounded-full sm:inline-flex">
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </span>
                 <span className="bg-primary-soft/65 text-primary rounded-full px-2.5 py-0.5 text-xs font-bold">
@@ -710,5 +712,218 @@ export function BillStatementRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * Vista móvil estilo app bancaria (cero scroll horizontal):
+ * Izquierda: ícono + nombre + tipo · fecha · estado
+ * Derecha: monto + botón rápido Pagar/Pagado + menú ⋮ (Editar, Link, Eliminar)
+ */
+export function BillMobileBankRow({
+  bill,
+  dueDate,
+  status,
+  onTogglePaid,
+  onEdit,
+  onDelete,
+}: BillCardProps) {
+  const isIncome = bill.kind === "income";
+  const isPaid = status === "paid";
+  const payUrl = !isIncome ? normalizePaymentUrl(bill.paymentUrl) : null;
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const statusMeta = isIncome
+    ? { label: "Recibido", className: "bg-success-soft text-success" }
+    : isPaid
+      ? { label: "Pagado", className: "bg-success-soft text-success" }
+      : status === "overdue"
+        ? { label: "Vencido", className: "bg-danger-soft text-danger" }
+        : { label: "Pendiente", className: "bg-warning-soft text-warning" };
+
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-2.5 px-3.5 py-3 transition-colors",
+        !isIncome && isPaid && "bg-muted/25",
+      )}
+    >
+      {/* Izquierda: Ícono + Nombre + Meta */}
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <span
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border",
+            isIncome
+              ? "border-success/30 bg-success-soft"
+              : isPaid
+                ? "border-border/70 bg-muted"
+                : "border-border bg-surface",
+          )}
+        >
+          <VisualThumb
+            value={
+              bill.visualIcon ||
+              (isIncome ? "💰" : inferVisualIcon(bill.name, "bill"))
+            }
+            alt={bill.name}
+            sizeClass="h-10 w-10"
+            textClass="text-lg"
+            roundedClass="rounded-xl"
+          />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              "truncate text-sm leading-snug font-extrabold",
+              isPaid && !isIncome
+                ? "text-muted-foreground line-through decoration-1"
+                : "text-foreground",
+            )}
+          >
+            {bill.name}
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            <span className={isIncome ? "text-success" : "text-primary"}>
+              {isIncome ? "Ingreso" : "Egreso"}
+            </span>
+            <span className="text-muted-foreground/50">·</span>
+            <span
+              className={cn(
+                "tabular-nums",
+                !isIncome && !isPaid && status === "overdue"
+                  ? "text-danger font-bold"
+                  : "text-muted-foreground",
+              )}
+            >
+              {formatShortDate(dueDate)}
+            </span>
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
+                statusMeta.className,
+              )}
+            >
+              {statusMeta.label}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Derecha: Monto + Acción rápida + Menú ⋮ */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex flex-col items-end gap-1">
+          <span
+            className={cn(
+              "text-sm leading-tight font-extrabold whitespace-nowrap tabular-nums",
+              isIncome
+                ? "text-success"
+                : isPaid
+                  ? "text-muted-foreground"
+                  : "text-foreground",
+            )}
+          >
+            {isIncome ? "+" : ""}
+            {formatCurrency(bill.amount, bill.currency)}
+          </span>
+
+          {!isIncome && (
+            <button
+              type="button"
+              onClick={onTogglePaid}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-all active:scale-95",
+                isPaid
+                  ? "bg-success-soft text-success hover:opacity-85"
+                  : "bg-primary text-primary-foreground shadow-2xs hover:brightness-105",
+              )}
+            >
+              <CheckCircle2 className="h-3 w-3 shrink-0" />
+              <span>{isPaid ? "Pagado" : "Pagar"}</span>
+            </button>
+          )}
+        </div>
+
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-label={`Más opciones para ${bill.name}`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl transition-colors"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              className="border-border bg-card absolute right-0 z-30 mt-1 min-w-40 rounded-2xl border p-1 shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEdit();
+                }}
+                className="text-foreground hover:bg-card-hover flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors"
+              >
+                <Edit3 className="text-muted-foreground h-3.5 w-3.5" />
+                Editar
+              </button>
+
+              {payUrl && (
+                <a
+                  href={payUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="text-foreground hover:bg-card-hover flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors"
+                >
+                  <ExternalLink className="text-primary h-3.5 w-3.5" />
+                  Abrir link
+                </a>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+                className="text-danger hover:bg-danger-soft/60 flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Eliminar
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -499,8 +499,6 @@ export async function dbUpsertBill(bill: RecurringBill) {
   const { error } = await client.from("bills").upsert(row);
   if (!error) return;
 
-  console.error("[Supabase dbUpsertBill]", error.message);
-
   // Fallback si falta alguna columna opcional en el schema cache de PostgREST
   const fallbackRow: Record<string, unknown> = { ...row };
   if (error.message.includes("payment_url")) {
@@ -526,7 +524,10 @@ export async function dbUpsertBill(bill: RecurringBill) {
     if (retry.error) {
       console.error("[Supabase dbUpsertBill retry]", retry.error.message);
     }
+    return;
   }
+
+  console.error("[Supabase dbUpsertBill]", error.message);
 }
 
 export async function dbDeleteBill(id: string) {
@@ -554,7 +555,10 @@ export async function dbInsertNotification(notif: NotificationItem) {
   if (!auth) return;
   await auth.client
     .from("notifications")
-    .upsert({ ...toNotificationRow(notif), user_id: auth.userId });
+    .upsert(
+      { ...toNotificationRow(notif), user_id: auth.userId },
+      { onConflict: "id", ignoreDuplicates: true },
+    );
 }
 
 export async function dbMarkNotificationRead(id: string) {

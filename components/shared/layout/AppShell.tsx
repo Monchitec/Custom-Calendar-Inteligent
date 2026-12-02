@@ -83,7 +83,6 @@ const MOBILE_SUBPAGE_HEADER: Array<{
   backHref: string;
 }> = [
   { prefix: "/tareas", title: "Mis Tareas", backHref: "/" },
-  { prefix: "/pagos", title: "Pagos", backHref: "/" },
   { prefix: "/aniversarios", title: "Aniversarios", backHref: "/" },
   { prefix: "/configuracion", title: "Ajustes", backHref: "/me" },
 ];

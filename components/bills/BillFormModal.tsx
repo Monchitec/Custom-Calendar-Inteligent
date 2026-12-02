@@ -4,15 +4,19 @@ import { useState } from "react";
 import { AlertCircle, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useCalendarData } from "@/components/shared/providers/CalendarDataProvider";
 import { Button } from "@/components/shared/ui/Button";
+import { DatePicker } from "@/components/shared/ui/DatePicker";
 import { Modal } from "@/components/shared/ui/Modal";
-import { VisualIconPicker } from "@/components/shared/ui/VisualIconPicker";
+import { ModalProfileHeader } from "@/components/shared/ui/ModalProfileHeader";
+import { VisualIconPopoverButton } from "@/components/shared/ui/VisualIconPicker";
 import { cn } from "@/lib/cn";
 import {
+  clampDayOfMonth,
   daysInMonth,
   formatMonthYear,
   pad2,
   parseDateKey,
   toDateKey,
+  toMonthKey,
 } from "@/lib/dates";
 import type { BillFrequency, BillKind, RecurringBill } from "@/types/bills";
 
@@ -99,16 +103,34 @@ function BillFormModalInner({
     editingBill?.profileId ?? defaultProfileId ?? primaryProfileId,
   );
   const [name, setName] = useState(editingBill?.name ?? "");
-  const [provider, setProvider] = useState(editingBill?.provider ?? "");
   const [amount, setAmount] = useState(
     effectiveInitialAmount !== undefined ? String(effectiveInitialAmount) : "",
   );
   const [scopePromptOpen, setScopePromptOpen] = useState(false);
-  const [dueDay, setDueDay] = useState(
-    editingBill ? String(editingBill.dueDay) : "15",
-  );
+
+  const initialDueDateKey = (() => {
+    if (editingBill) {
+      if (editingBill.frequency === "once") {
+        return editingBill.startDate;
+      }
+      const start = parseDateKey(editingBill.startDate);
+      return clampDayOfMonth(
+        start.getFullYear(),
+        start.getMonth(),
+        editingBill.dueDay,
+      );
+    }
+    const today = new Date();
+    const todayKey = toDateKey(today);
+    if (!contextMonthKey || contextMonthKey === toMonthKey(today)) {
+      return todayKey;
+    }
+    return `${contextMonthKey}-15`;
+  })();
+
+  const [dueDateKey, setDueDateKey] = useState(initialDueDateKey);
   const [frequency, setFrequency] = useState<BillFrequency>(
-    editingBill?.frequency ?? "monthly",
+    editingBill?.frequency ?? "once",
   );
   const [autoPay] = useState(editingBill?.autoPay ?? false);
   const [reminderDaysBefore, setReminderDaysBefore] = useState(
@@ -129,16 +151,23 @@ function BillFormModalInner({
 
   const buildPayload = () => {
     const num = Number(amount);
+    const parsed = parseDateKey(dueDateKey || toDateKey(new Date()));
+    const dueDay = parsed.getDate();
+    const startDate =
+      editingBill &&
+      editingBill.frequency !== "once" &&
+      dueDateKey === initialDueDateKey
+        ? editingBill.startDate
+        : dueDateKey;
     return {
       kind,
       profileId: profileId || primaryProfileId || undefined,
       name: name.trim(),
-      provider: provider.trim() || undefined,
       visualIcon: visualIcon || undefined,
       amount: num,
       currency: selectedCurrency,
-      dueDay: Math.min(31, Math.max(1, Number(dueDay) || 1)),
-      startDate: editingBill?.startDate ?? toDateKey(new Date()),
+      dueDay,
+      startDate,
       frequency,
       autoPay: isIncome ? false : autoPay,
       reminderDaysBefore: isIncome
@@ -154,9 +183,8 @@ function BillFormModalInner({
       (editingBill.profileId ?? primaryProfileId) !==
         (profileId || primaryProfileId) ||
       editingBill.name !== name.trim() ||
-      (editingBill.provider ?? "") !== provider.trim() ||
       (effectiveInitialAmount ?? editingBill.amount) !== Number(amount) ||
-      editingBill.dueDay !== Math.min(31, Math.max(1, Number(dueDay) || 1)) ||
+      dueDateKey !== initialDueDateKey ||
       editingBill.frequency !== frequency ||
       (isIncome ? false : editingBill.autoPay) !==
         (isIncome ? false : autoPay) ||
@@ -242,24 +270,30 @@ function BillFormModalInner({
     onClose();
   };
 
+  const modalTitleText = editingBill
+    ? isIncome
+      ? "Editar ingreso"
+      : "Editar pago"
+    : isIncome
+      ? "Nuevo ingreso"
+      : "Nuevo pago";
+
   return (
     <>
       <Modal
       open
       onClose={onClose}
       title={
-        editingBill
-          ? isIncome
-            ? "Editar ingreso"
-            : "Editar pago recurrente"
-          : isIncome
-            ? "Nuevo ingreso"
-            : "Nuevo pago del hogar"
-      }
-      subtitle={
-        isIncome
-          ? "Registra sueldos, honorarios o ingresos extra para calcular tu balance mensual"
-          : "Se proyectará automáticamente en tu calendario mensual con recordatorio"
+        selectedProfile ? (
+          <ModalProfileHeader
+            title={modalTitleText}
+            profiles={profiles}
+            selectedProfile={selectedProfile}
+            onSelect={setProfileId}
+          />
+        ) : (
+          modalTitleText
+        )
       }
       footer={
         <div className="flex justify-end gap-2">
@@ -313,33 +347,11 @@ function BillFormModalInner({
           </button>
         </div>
 
-        {/* Selector de Perfil */}
-        {profiles.length > 0 && (
-          <div>
-            <label htmlFor="bf-profile" className={LABEL_CLASS}>
-              Perfil
-            </label>
-            <select
-              id="bf-profile"
-              value={profileId || primaryProfileId}
-              onChange={(e) => setProfileId(e.target.value)}
-              className={INPUT_CLASS}
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.id === primaryProfileId ? " (Principal)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="bf-name" className={LABEL_CLASS}>
-              {isIncome ? "Nombre del ingreso" : "Nombre del pago"}
-            </label>
+        <div>
+          <label htmlFor="bf-name" className={LABEL_CLASS}>
+            {isIncome ? "Nombre del ingreso" : "Nombre del pago"}
+          </label>
+          <div className="flex items-center gap-2">
             <input
               id="bf-name"
               type="text"
@@ -353,27 +365,16 @@ function BillFormModalInner({
               className={INPUT_CLASS}
               autoFocus
             />
-          </div>
-          <div>
-            <label htmlFor="bf-prov" className={LABEL_CLASS}>
-              {isIncome ? "Origen / Fuente" : "Proveedor / Entidad"}
-            </label>
-            <input
-              id="bf-prov"
-              type="text"
-              value={provider}
-              onChange={(e) => setProvider(e.target.value)}
-              placeholder={
-                isIncome
-                  ? "Ej. Empresa, Clínica, Cliente"
-                  : "Ej. Compañía Eléctrica"
-              }
-              className={INPUT_CLASS}
+            <VisualIconPopoverButton
+              value={visualIcon}
+              onChange={setVisualIcon}
+              compact
+              align="right"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="bf-amount" className={LABEL_CLASS}>
               Monto ({selectedCurrency === "USD" ? "$" : "S/"})
@@ -390,20 +391,6 @@ function BillFormModalInner({
             />
           </div>
           <div>
-            <label htmlFor="bf-day" className={LABEL_CLASS}>
-              {isIncome ? "Día de ingreso" : "Día de vencimiento"}
-            </label>
-            <input
-              id="bf-day"
-              type="number"
-              min="1"
-              max="31"
-              value={dueDay}
-              onChange={(e) => setDueDay(e.target.value)}
-              className={cn(INPUT_CLASS, "tabular-nums")}
-            />
-          </div>
-          <div className="col-span-2 sm:col-span-1">
             <label htmlFor="bf-freq" className={LABEL_CLASS}>
               Frecuencia de pago
             </label>
@@ -423,6 +410,20 @@ function BillFormModalInner({
               </option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="bf-due-date" className={LABEL_CLASS}>
+            {isIncome ? "Fecha de ingreso" : "Fecha de vencimiento"}
+          </label>
+          <DatePicker
+            id="bf-due-date"
+            value={dueDateKey}
+            onChange={(next) => {
+              if (next) setDueDateKey(next);
+            }}
+            ariaLabel={isIncome ? "Fecha de ingreso" : "Fecha de vencimiento"}
+          />
         </div>
 
         {!isIncome && (
@@ -449,19 +450,6 @@ function BillFormModalInner({
             </select>
           </div>
         )}
-
-        <div>
-          <span className={LABEL_CLASS}>
-            {isIncome
-              ? "Ícono o imagen (opcional)"
-              : "Ícono o imagen del servicio (opcional)"}
-          </span>
-          <VisualIconPicker
-            value={visualIcon}
-            onChange={setVisualIcon}
-            compact
-          />
-        </div>
 
         {!isIncome && (
           <div>

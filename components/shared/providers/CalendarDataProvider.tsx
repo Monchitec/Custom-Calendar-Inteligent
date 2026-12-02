@@ -380,6 +380,14 @@ export function CalendarDataProvider({
       const dow = now.getDay();
       const dateKey = toDateKey(now);
 
+      const prependUniqueNotification = (
+        list: NotificationItem[],
+        notif: NotificationItem,
+      ) =>
+        list.some((n) => n.id === notif.id)
+          ? list
+          : [notif, ...list].slice(0, 40);
+
       for (const alarm of state.alarms) {
         if (!alarm.enabled || alarm.time !== hhmm) continue;
         const matchesDay = alarm.days.length === 0 || alarm.days.includes(dow);
@@ -395,7 +403,7 @@ export function CalendarDataProvider({
         setRingingAlarm({ alarm, triggeredAt: hhmm });
 
         const notif: NotificationItem = {
-          id: generateId("ntf"),
+          id: `ntf:alm:${triggerKey}`,
           title: `Alarma: ${alarm.label}`,
           body: `Programada para las ${alarm.time}`,
           timestamp: now.toISOString(),
@@ -403,7 +411,12 @@ export function CalendarDataProvider({
           kind: "alarm",
           link: "/alarmas",
         };
-        void dbInsertNotification(notif);
+        const alreadySynced = stateRef.current.notifications.some(
+          (n) => n.id === notif.id,
+        );
+        if (!alreadySynced) {
+          void dbInsertNotification(notif);
+        }
 
         if (alarm.days.length === 0) {
           void dbUpsertAlarm({ ...alarm, enabled: false });
@@ -417,7 +430,7 @@ export function CalendarDataProvider({
                   a.id === alarm.id ? { ...a, enabled: false } : a,
                 )
               : prev.alarms,
-          notifications: [notif, ...prev.notifications].slice(0, 40),
+          notifications: prependUniqueNotification(prev.notifications, notif),
         }));
 
         if (
@@ -476,7 +489,7 @@ export function CalendarDataProvider({
         });
 
         const notif: NotificationItem = {
-          id: generateId("ntf"),
+          id: `ntf:${remKey}`,
           title: `Recordatorio: ${event.title}`,
           body,
           timestamp: now.toISOString(),
@@ -484,10 +497,15 @@ export function CalendarDataProvider({
           kind: "event",
           link: `/?event=${event.id}`,
         };
-        void dbInsertNotification(notif);
+        const alreadySynced = stateRef.current.notifications.some(
+          (n) => n.id === notif.id,
+        );
+        if (!alreadySynced) {
+          void dbInsertNotification(notif);
+        }
         setState((prev) => ({
           ...prev,
-          notifications: [notif, ...prev.notifications].slice(0, 40),
+          notifications: prependUniqueNotification(prev.notifications, notif),
         }));
 
         if (
@@ -502,7 +520,11 @@ export function CalendarDataProvider({
         const eventProfile = state.profiles.find(
           (p) => p.id === event.profileId,
         );
-        if (eventProfile?.email && eventProfile.emailNotifications) {
+        if (
+          !alreadySynced &&
+          eventProfile?.email &&
+          eventProfile.emailNotifications
+        ) {
           void fetch("/api/notifications/email", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -553,7 +575,7 @@ export function CalendarDataProvider({
         });
 
         const notif: NotificationItem = {
-          id: generateId("ntf"),
+          id: `ntf:${remKey}`,
           title: `Pendiente próximo: ${task.title}`,
           body,
           timestamp: now.toISOString(),
@@ -561,10 +583,15 @@ export function CalendarDataProvider({
           kind: "task",
           link: `/tareas?task=${task.id}`,
         };
-        void dbInsertNotification(notif);
+        const alreadySynced = stateRef.current.notifications.some(
+          (n) => n.id === notif.id,
+        );
+        if (!alreadySynced) {
+          void dbInsertNotification(notif);
+        }
         setState((prev) => ({
           ...prev,
-          notifications: [notif, ...prev.notifications].slice(0, 40),
+          notifications: prependUniqueNotification(prev.notifications, notif),
         }));
 
         if (

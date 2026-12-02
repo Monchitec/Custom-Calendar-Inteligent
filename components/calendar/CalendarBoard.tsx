@@ -6,16 +6,19 @@ import {
   ArrowLeft,
   CalendarClock,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns3,
   LayoutGrid,
   Plus,
   Search,
+  Users,
 } from "lucide-react";
 import { NotificationPopover } from "@/components/shared/layout/NotificationPopover";
 import { useCalendarData } from "@/components/shared/providers/CalendarDataProvider";
 import { Button } from "@/components/shared/ui/Button";
+import { ProfileIcon } from "@/components/shared/ui/ProfileIcon";
 import { useClock } from "@/hooks/useClock";
 import { cn } from "@/lib/cn";
 import {
@@ -31,6 +34,7 @@ import {
   toDateKey,
 } from "@/lib/dates";
 import { buildProjectedCalendarItems } from "@/lib/recurrence";
+import { getProfileSlotClasses } from "@/lib/themes";
 import type { CalendarView, ProjectedCalendarItem } from "@/types/calendar";
 import { type CalendarFilterState, ProfileStrip } from "./ProfileStrip";
 import { DayDrawer } from "./DayDrawer";
@@ -336,14 +340,26 @@ export function CalendarBoard({
         ? todayKey < rangeStartKey || todayKey > rangeEndKey
         : anchorKey !== todayKey;
 
+  const singleProfile = profiles.length === 1 ? profiles[0] : undefined;
+  const selectedMobileProfile =
+    singleProfile ??
+    (filter.mode === "solo-profile"
+      ? profiles.find((p) => p.id === filter.profileId)
+      : undefined);
+  const selectedMobileProfileSlot = selectedMobileProfile
+    ? getProfileSlotClasses(selectedMobileProfile.colorSlot)
+    : null;
+  const mobileProfileSelectValue =
+    filter.mode === "solo-profile" ? filter.profileId : "all";
+
   return (
     <div className="flex flex-1 flex-col">
-      {/* Cabecera móvil limpia estilo Google Calendar (sin ... ni flechas < >) */}
+      {/* Cabecera móvil limpia estilo Google Calendar (con indicador/selector de perfil) */}
       {mobileFocused && (
         <header className="border-border bg-card/95 sticky top-0 z-30 border-b px-3 pt-2.5 pb-2.5 backdrop-blur-md md:hidden">
-          {/* Fila 1: ← a la izquierda | Mes/Periodo + [< >] centrados | Hoy a la derecha */}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="justify-self-start">
+          {/* Fila 1: ← + Perfil a la izquierda | Mes/Periodo + [< >] centrados en el espacio restante */}
+          <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <Link
                 href="/"
                 onClick={() => {
@@ -351,14 +367,113 @@ export function CalendarBoard({
                   setView("month");
                 }}
                 aria-label="Volver al inicio"
-                className="text-foreground hover:bg-muted flex h-9 w-9 items-center justify-center rounded-xl transition-colors"
+                className="text-foreground hover:bg-muted flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors"
               >
                 <ArrowLeft className="h-5 w-5" />
               </Link>
+
+              {profiles.length > 0 &&
+                (singleProfile ? (
+                  <div
+                    className={cn(
+                      "inline-flex h-8 max-w-[115px] items-center gap-1.5 rounded-full border pr-2.5 pl-1.5 text-xs font-extrabold shadow-2xs",
+                      selectedMobileProfileSlot?.activeChip ??
+                        "border-border bg-card text-foreground",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full",
+                        selectedMobileProfileSlot?.iconBg ??
+                          "bg-primary-soft text-primary",
+                      )}
+                    >
+                      {singleProfile.customImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={singleProfile.customImage}
+                          alt={singleProfile.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <ProfileIcon
+                          name={singleProfile.icon}
+                          className="h-3 w-3"
+                        />
+                      )}
+                    </span>
+                    <span className="truncate">{singleProfile.name}</span>
+                  </div>
+                ) : (
+                  <div className="relative inline-flex shrink-0 items-center">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute left-1.5 flex h-5 w-5 items-center justify-center overflow-hidden rounded-full",
+                        selectedMobileProfileSlot
+                          ? selectedMobileProfileSlot.iconBg
+                          : "bg-primary-soft text-primary",
+                      )}
+                    >
+                      {selectedMobileProfile?.customImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={selectedMobileProfile.customImage}
+                          alt={selectedMobileProfile.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : selectedMobileProfile ? (
+                        <ProfileIcon
+                          name={selectedMobileProfile.icon}
+                          className="h-3 w-3"
+                        />
+                      ) : (
+                        <Users className="h-3 w-3" />
+                      )}
+                    </span>
+
+                    <select
+                      aria-label="Filtrar calendario por perfil"
+                      value={mobileProfileSelectValue}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFilter(
+                          val === "all"
+                            ? { mode: "all" }
+                            : { mode: "solo-profile", profileId: val },
+                        );
+                      }}
+                      className={cn(
+                        "h-8 max-w-[115px] cursor-pointer appearance-none truncate rounded-full border pr-6 pl-7 text-xs font-extrabold shadow-2xs transition-colors focus:ring-2 focus:outline-none",
+                        selectedMobileProfileSlot
+                          ? selectedMobileProfileSlot.activeChip
+                          : "border-border bg-card text-foreground hover:bg-muted focus:border-primary focus:ring-primary/25",
+                      )}
+                    >
+                      <option value="all" className="bg-card text-foreground">
+                        Todos
+                      </option>
+                      {profiles.map((p) => (
+                        <option
+                          key={p.id}
+                          value={p.id}
+                          className="bg-card text-foreground"
+                        >
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2 h-3 w-3 opacity-75"
+                    />
+                  </div>
+                ))}
             </div>
 
-            <div className="flex min-w-0 items-center justify-center gap-2">
-              <span className="text-foreground truncate text-center text-base font-extrabold tracking-tight">
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+              <span className="text-foreground truncate text-sm font-extrabold tracking-tight">
                 {periodLabel}
               </span>
 
@@ -381,26 +496,15 @@ export function CalendarBoard({
                 </button>
               </div>
             </div>
-
-            <div className="justify-self-end">
-              {isAwayFromToday && (
-                <button
-                  type="button"
-                  onClick={handleGoToday}
-                  className="bg-primary-soft text-primary cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold transition-transform active:scale-95"
-                >
-                  Hoy
-                </button>
-              )}
-            </div>
           </div>
 
-          {/* Fila 2: Píldora Mes | Semana centrada y limpia, sin flechas a los lados */}
-          <div className="mt-2 flex justify-center">
+          {/* Fila 2: Píldora Mes | Semana centrada + botón Hoy a la derecha */}
+          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div />
             <div
               role="tablist"
               aria-label="Vista rápida móvil"
-              className="border-border bg-surface grid w-full max-w-[230px] grid-cols-2 rounded-full border p-0.5"
+              className="border-border bg-surface grid w-[210px] grid-cols-2 rounded-full border p-0.5"
             >
               {(
                 [
@@ -427,6 +531,18 @@ export function CalendarBoard({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="justify-self-end">
+              {isAwayFromToday && (
+                <button
+                  type="button"
+                  onClick={handleGoToday}
+                  className="bg-primary-soft text-primary cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold transition-transform active:scale-95"
+                >
+                  Hoy
+                </button>
+              )}
             </div>
           </div>
         </header>
