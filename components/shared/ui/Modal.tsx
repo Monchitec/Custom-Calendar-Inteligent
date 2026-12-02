@@ -8,7 +8,7 @@ import { Button } from "./Button";
 interface ModalProps {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: React.ReactNode;
   subtitle?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -53,8 +53,8 @@ export function Modal({
           maxWidthClass,
         )}
       >
-        <div className="border-border bg-surface/60 flex shrink-0 items-start justify-between gap-4 border-b px-6 py-4">
-          <div className="min-w-0">
+        <div className="border-border bg-surface/60 relative z-20 flex shrink-0 items-center justify-between gap-4 border-b px-6 py-4">
+          <div className="min-w-0 flex-1">
             <h2
               id="modal-title"
               className="text-foreground text-lg font-bold tracking-tight"
@@ -75,7 +75,7 @@ export function Modal({
             <X className="h-5 w-5" />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="relative z-10 min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {children}
         </div>
         {footer && (

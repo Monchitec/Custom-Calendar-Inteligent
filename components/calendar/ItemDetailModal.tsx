@@ -9,6 +9,8 @@ import {
   CreditCard,
   Edit3,
   MapPin,
+  Minus,
+  Plus,
   Repeat,
   Trash2,
 } from "lucide-react";
@@ -21,6 +23,7 @@ import {
   TimePicker15,
   timeToMinutes,
 } from "@/components/shared/ui/TimePicker15";
+import { VisualIconPopoverButton } from "@/components/shared/ui/VisualIconPicker";
 import { cn } from "@/lib/cn";
 import {
   formatCurrency,
@@ -29,20 +32,20 @@ import {
   parseDateKey,
 } from "@/lib/dates";
 import {
-  encodeCustomRecurrenceDays,
+  encodeIntervalRecurrence,
   encodeRecurrenceWithUntil,
   formatRecurrenceLabel,
   getBillOccurrenceKey,
-  isCustomDaysRecurrence,
+  getRecurrencePreviewLabels,
   MONDAY_FIRST_DAYS,
-  parseCustomRecurrenceDays,
+  parseRecurrenceToInterval,
   splitRecurrence,
 } from "@/lib/recurrence";
 import { getProfileSlotClasses } from "@/lib/themes";
 import type {
-  BaseRecurrenceFrequency,
   ProjectedCalendarItem,
   RecurrenceFrequency,
+  RecurrenceUnit,
 } from "@/types/calendar";
 
 function formatReminderLabel(minutes: number | null | undefined): string {
@@ -59,17 +62,6 @@ function formatReminderLabel(minutes: number | null | undefined): string {
   const hours = Math.round(minutes / 60);
   return `${hours} horas antes`;
 }
-
-const STANDARD_RECURRENCE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "none", label: "No se repite" },
-  { value: "daily", label: "Todos los días" },
-  { value: "weekdays", label: "Lunes a viernes" },
-  { value: "weekly", label: "Cada semana" },
-  { value: "biweekly", label: "Cada 2 semanas" },
-  { value: "monthly", label: "Cada mes" },
-  { value: "yearly", label: "Cada año" },
-  { value: "custom", label: "Personalizado (elegir días)" },
-];
 
 const INPUT_CLASS =
   "w-full rounded-xl bg-background border border-border px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/25";
@@ -137,6 +129,7 @@ function ItemDetailModalInner({
     null,
   );
   const [title, setTitle] = useState(sourceEvent?.title ?? item.title);
+  const [visualIcon, setVisualIcon] = useState(sourceEvent?.visualIcon ?? "");
   const [date, setDate] = useState(item.date);
   const [allDay, setAllDay] = useState(sourceEvent?.allDay ?? item.allDay);
   const [startTime, setStartTime] = useState(sourceEvent?.startTime ?? "09:00");
@@ -147,14 +140,18 @@ function ItemDetailModalInner({
   const [location, setLocation] = useState(sourceEvent?.location ?? "");
   const initialRec = sourceEvent?.recurrence ?? "none";
   const parsedInitialRec = splitRecurrence(initialRec);
-  const [recurrence, setRecurrence] = useState<string>(
-    isCustomDaysRecurrence(initialRec) ? "custom" : parsedInitialRec.base,
+  const initialInterval = parseRecurrenceToInterval(
+    initialRec,
+    parseDateKey(sourceEvent?.date ?? item.date).getDay(),
   );
-  const [customDays, setCustomDays] = useState<number[]>(() =>
-    isCustomDaysRecurrence(initialRec)
-      ? parseCustomRecurrenceDays(initialRec)
-      : [parseDateKey(sourceEvent?.date ?? item.date).getDay()],
+  const [repeatEnabled, setRepeatEnabled] = useState(initialInterval.enabled);
+  const [repeatInterval, setRepeatInterval] = useState(
+    initialInterval.interval,
   );
+  const [repeatUnit, setRepeatUnit] = useState<RecurrenceUnit>(
+    initialInterval.unit,
+  );
+  const [customDays, setCustomDays] = useState<number[]>(initialInterval.days);
   const [notes, setNotes] = useState(sourceEvent?.notes ?? "");
   const [reminderMinutes, setReminderMinutes] = useState<string>(
     sourceEvent?.reminderMinutes !== null &&
@@ -170,12 +167,16 @@ function ItemDetailModalInner({
   );
 
   const resolveEditedRecurrence = (): RecurrenceFrequency => {
-    const base: BaseRecurrenceFrequency =
-      recurrence === "custom"
-        ? customDays.length > 0
-          ? encodeCustomRecurrenceDays(customDays)
-          : "none"
-        : (recurrence as BaseRecurrenceFrequency);
+    if (!repeatEnabled) return "none";
+    const effectiveDate =
+      date === item.date ? (sourceEvent?.date ?? date) : date;
+    const eventDow = parseDateKey(effectiveDate).getDay();
+    const base = encodeIntervalRecurrence({
+      interval: repeatInterval,
+      unit: repeatUnit,
+      days: customDays.length > 0 ? customDays : [eventDow],
+      eventDow,
+    });
     return encodeRecurrenceWithUntil(base, parsedInitialRec.until);
   };
 
@@ -186,6 +187,7 @@ function ItemDetailModalInner({
     if (!sourceEvent || !title.trim()) return;
     updateEvent(sourceEvent.id, {
       title: title.trim(),
+      visualIcon: visualIcon || undefined,
       date: date === item.date ? sourceEvent.date : date,
       allDay,
       startTime: allDay ? undefined : startTime,
@@ -216,7 +218,7 @@ function ItemDetailModalInner({
       startTime: allDay ? undefined : startTime,
       endTime: allDay ? undefined : endTime,
       profileId,
-      visualIcon: sourceEvent.visualIcon,
+      visualIcon: visualIcon || undefined,
       location: location.trim() || undefined,
       notes: notes.trim() || undefined,
       recurrence: "none",
@@ -454,13 +456,21 @@ function ItemDetailModalInner({
             <label htmlFor="edit-evt-title" className={LABEL_CLASS}>
               Título
             </label>
-            <input
-              id="edit-evt-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className={INPUT_CLASS}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="edit-evt-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={INPUT_CLASS}
+              />
+              <VisualIconPopoverButton
+                value={visualIcon}
+                onChange={setVisualIcon}
+                compact
+                align="right"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -536,24 +546,170 @@ function ItemDetailModalInner({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-foreground text-sm font-semibold">
+                ¿Se repite?
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground text-xs font-bold">
+                  {repeatEnabled ? "Sí" : "No"}
+                </span>
+                <Switch
+                  checked={repeatEnabled}
+                  onChange={setRepeatEnabled}
+                  ariaLabel="¿Se repite?"
+                />
+              </div>
+            </div>
+
+            {repeatEnabled && (
+              <div className="border-border/70 mt-3 space-y-3 border-t pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted-foreground text-xs font-semibold">
+                    Cada
+                  </span>
+                  <div className="border-border bg-card inline-flex items-center gap-1 rounded-xl border p-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRepeatInterval((v) => Math.max(1, v - 1))
+                      }
+                      disabled={repeatInterval <= 1}
+                      aria-label="Reducir intervalo"
+                      className="text-foreground hover:bg-muted flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="text-foreground min-w-6 text-center text-sm font-bold tabular-nums">
+                      {repeatInterval}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRepeatInterval((v) => Math.min(30, v + 1))
+                      }
+                      aria-label="Aumentar intervalo"
+                      className="text-foreground hover:bg-muted flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "day", singular: "Día", plural: "Días" },
+                        { id: "week", singular: "Semana", plural: "Semanas" },
+                        { id: "month", singular: "Mes", plural: "Meses" },
+                        { id: "year", singular: "Año", plural: "Años" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = repeatUnit === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setRepeatUnit(opt.id)}
+                          aria-pressed={active}
+                          className={cn(
+                            "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-all",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                              : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
+                          )}
+                        >
+                          {repeatInterval === 1 ? opt.singular : opt.plural}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {repeatUnit === "week" && (
+                  <div className="border-border/60 border-t pt-2.5">
+                    <span className={LABEL_CLASS}>Días de la semana</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MONDAY_FIRST_DAYS.map((d) => {
+                        const selected = customDays.includes(d.dow);
+                        return (
+                          <button
+                            key={d.dow}
+                            type="button"
+                            onClick={() =>
+                              setCustomDays((prev) => {
+                                if (prev.includes(d.dow)) {
+                                  return prev.length > 1
+                                    ? prev.filter((x) => x !== d.dow)
+                                    : prev;
+                                }
+                                return [...prev, d.dow];
+                              })
+                            }
+                            aria-pressed={selected}
+                            className={cn(
+                              "flex h-9 min-w-10 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold transition-all",
+                              selected
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground border",
+                            )}
+                          >
+                            {d.short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {repeatUnit !== "year" &&
+                  date &&
+                  (() => {
+                    const preview = getRecurrencePreviewLabels({
+                      startDate: date,
+                      interval: repeatInterval,
+                      unit: repeatUnit,
+                      days: customDays,
+                      until: parsedInitialRec.until,
+                      limit: 3,
+                    });
+                    if (preview.length === 0) return null;
+                    return (
+                      <p className="text-muted-foreground text-[11px] font-medium tabular-nums">
+                        <span className="font-semibold">Ej:</span>{" "}
+                        {preview.join(" · ")}
+                      </p>
+                    );
+                  })()}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="edit-evt-rec" className={LABEL_CLASS}>
-                Repetición
+              <label
+                htmlFor="edit-evt-reminder"
+                className={cn(LABEL_CLASS, "flex items-center gap-1.5")}
+              >
+                <Bell className="text-primary h-3.5 w-3.5 shrink-0" />
+                <span>Recordatorio</span>
               </label>
               <select
-                id="edit-evt-rec"
-                value={recurrence}
-                onChange={(e) => setRecurrence(e.target.value)}
+                id="edit-evt-reminder"
+                value={reminderMinutes}
+                onChange={(e) => setReminderMinutes(e.target.value)}
                 className={INPUT_CLASS}
               >
-                {STANDARD_RECURRENCE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
+                <option value="none">Sin recordatorio</option>
+                <option value="0">A la hora del evento</option>
+                <option value="5">5 minutos antes</option>
+                <option value="15">15 minutos antes</option>
+                <option value="30">30 minutos antes</option>
+                <option value="60">1 hora antes</option>
+                <option value="1440">1 día antes</option>
               </select>
             </div>
+
             <div>
               <label htmlFor="edit-evt-loc" className={LABEL_CLASS}>
                 Ubicación
@@ -566,65 +722,6 @@ function ItemDetailModalInner({
                 className={INPUT_CLASS}
               />
             </div>
-          </div>
-
-          {recurrence === "custom" && (
-            <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
-              <span className={LABEL_CLASS}>
-                Repetir los días seleccionados
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {MONDAY_FIRST_DAYS.map((d) => {
-                  const selected = customDays.includes(d.dow);
-                  return (
-                    <button
-                      key={d.dow}
-                      type="button"
-                      onClick={() =>
-                        setCustomDays((prev) =>
-                          prev.includes(d.dow)
-                            ? prev.filter((x) => x !== d.dow)
-                            : [...prev, d.dow],
-                        )
-                      }
-                      aria-pressed={selected}
-                      className={cn(
-                        "flex h-9 min-w-10 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold transition-all",
-                        selected
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground border",
-                      )}
-                    >
-                      {d.short}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label
-              htmlFor="edit-evt-reminder"
-              className={cn(LABEL_CLASS, "inline-flex items-center gap-1.5")}
-            >
-              <span>Notificación / Recordatorio</span>
-              <span aria-hidden="true">🔔</span>
-            </label>
-            <select
-              id="edit-evt-reminder"
-              value={reminderMinutes}
-              onChange={(e) => setReminderMinutes(e.target.value)}
-              className={INPUT_CLASS}
-            >
-              <option value="none">Sin recordatorio</option>
-              <option value="0">A la hora del evento</option>
-              <option value="5">5 minutos antes</option>
-              <option value="15">15 minutos antes</option>
-              <option value="30">30 minutos antes</option>
-              <option value="60">1 hora antes</option>
-              <option value="1440">1 día antes</option>
-            </select>
           </div>
 
           <div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bell, Check, ChevronDown, Minus, Plus, Volume2 } from "lucide-react";
 import {
   type QuickAddTab,
   useCalendarData,
@@ -16,7 +16,10 @@ import {
   TimePicker15,
   timeToMinutes,
 } from "@/components/shared/ui/TimePicker15";
-import { VisualIconPicker } from "@/components/shared/ui/VisualIconPicker";
+import {
+  VisualIconPicker,
+  VisualIconPopoverButton,
+} from "@/components/shared/ui/VisualIconPicker";
 import { cn } from "@/lib/cn";
 import {
   addDaysToKey,
@@ -25,15 +28,16 @@ import {
   toDateKey,
 } from "@/lib/dates";
 import {
-  encodeCustomRecurrenceDays,
+  encodeIntervalRecurrence,
   encodeRecurrenceWithUntil,
+  getRecurrencePreviewLabels,
   MONDAY_FIRST_DAYS,
 } from "@/lib/recurrence";
 import { ALARM_SOUNDS, playAlarmSound } from "@/lib/sounds";
 import { getProfileSlotClasses } from "@/lib/themes";
 import type { AlarmSoundId } from "@/types/alarms";
 import type { BillFrequency } from "@/types/bills";
-import type { BaseRecurrenceFrequency } from "@/types/calendar";
+import type { Profile, RecurrenceUnit } from "@/types/calendar";
 import type { TaskPriority } from "@/types/tasks";
 
 const INPUT_CLASS =
@@ -88,10 +92,10 @@ function QuickAddModalInner({
   const [evtAllDay, setEvtAllDay] = useState(false);
   const [evtStart, setEvtStart] = useState(initialStart);
   const [evtEnd, setEvtEnd] = useState(initialEnd);
-  const [evtProfiles, setEvtProfiles] = useState<string[]>(() =>
-    primaryProfileId ? [primaryProfileId] : [],
-  );
-  const [evtRecurrence, setEvtRecurrence] = useState<string>("none");
+  const [evtProfileId, setEvtProfileId] = useState<string>(primaryProfileId);
+  const [evtRepeatEnabled, setEvtRepeatEnabled] = useState(false);
+  const [evtRepeatInterval, setEvtRepeatInterval] = useState<number>(1);
+  const [evtRepeatUnit, setEvtRepeatUnit] = useState<RecurrenceUnit>("week");
   const [evtCustomDays, setEvtCustomDays] = useState<number[]>(() => [
     parseDateKey(todayKey).getDay(),
   ]);
@@ -144,14 +148,6 @@ function QuickAddModalInner({
 
   const [error, setError] = useState("");
 
-  const toggleEvtProfile = (profileId: string) => {
-    setEvtProfiles((prev) =>
-      prev.includes(profileId)
-        ? prev.filter((id) => id !== profileId)
-        : [...prev, profileId],
-    );
-  };
-
   const toggleAlarmDay = (dayIndex: number) => {
     setAlarmDays((prev) =>
       prev.includes(dayIndex)
@@ -173,13 +169,14 @@ function QuickAddModalInner({
         setError("Selecciona una fecha para el evento.");
         return;
       }
-      if (evtProfiles.length === 0) {
-        setError("Selecciona al menos un perfil para el evento.");
+      const targetProfileId = evtProfileId || primaryProfileId;
+      if (!targetProfileId) {
+        setError("Selecciona un perfil para el evento.");
         return;
       }
 
       if (
-        evtRecurrence !== "none" &&
+        evtRepeatEnabled &&
         evtHasUntil &&
         evtUntilDate &&
         evtUntilDate < evtDate
@@ -191,35 +188,33 @@ function QuickAddModalInner({
       }
 
       const eventDow = parseDateKey(evtDate).getDay();
-      const resolvedBaseRecurrence: BaseRecurrenceFrequency =
-        evtRecurrence === "weekly"
-          ? evtCustomDays.length === 1 && evtCustomDays[0] === eventDow
-            ? "weekly"
-            : evtCustomDays.length > 0
-              ? encodeCustomRecurrenceDays(evtCustomDays)
-              : "weekly"
-          : (evtRecurrence as BaseRecurrenceFrequency);
+      const resolvedBaseRecurrence = evtRepeatEnabled
+        ? encodeIntervalRecurrence({
+            interval: evtRepeatInterval,
+            unit: evtRepeatUnit,
+            days: evtCustomDays.length > 0 ? evtCustomDays : [eventDow],
+            eventDow,
+          })
+        : "none";
 
       const resolvedRecurrence = encodeRecurrenceWithUntil(
         resolvedBaseRecurrence,
-        evtHasUntil ? evtUntilDate : null,
+        evtRepeatEnabled && evtHasUntil ? evtUntilDate : null,
       );
 
-      for (const profileId of evtProfiles) {
-        addEvent({
-          title: evtTitle.trim(),
-          date: evtDate,
-          allDay: evtAllDay,
-          startTime: evtAllDay ? undefined : evtStart,
-          endTime: evtAllDay ? undefined : evtEnd,
-          profileId,
-          visualIcon: evtIcon || undefined,
-          location: evtLocation.trim() || undefined,
-          notes: evtNotes.trim() || undefined,
-          recurrence: resolvedRecurrence,
-          reminderMinutes: evtReminder === "none" ? null : Number(evtReminder),
-        });
-      }
+      addEvent({
+        title: evtTitle.trim(),
+        date: evtDate,
+        allDay: evtAllDay,
+        startTime: evtAllDay ? undefined : evtStart,
+        endTime: evtAllDay ? undefined : evtEnd,
+        profileId: targetProfileId,
+        visualIcon: evtIcon || undefined,
+        location: evtLocation.trim() || undefined,
+        notes: evtNotes.trim() || undefined,
+        recurrence: resolvedRecurrence,
+        reminderMinutes: evtReminder === "none" ? null : Number(evtReminder),
+      });
       onClose();
       return;
     }
@@ -291,14 +286,29 @@ function QuickAddModalInner({
 
   const weekdayTiny = getWeekdayTinyLabels();
 
+  const selectedEventProfile =
+    profiles.find((p) => p.id === evtProfileId) ??
+    profiles.find((p) => p.isPrimary) ??
+    profiles[0];
+
   const modalTitle =
-    tab === "event"
-      ? "Nuevo evento"
-      : tab === "task"
-        ? "Nueva tarea"
-        : tab === "bill"
-          ? "Nuevo pago"
-          : "Nueva alarma";
+    tab === "event" ? (
+      selectedEventProfile ? (
+        <EventProfileHeaderTitle
+          profiles={profiles}
+          selectedProfile={selectedEventProfile}
+          onSelect={setEvtProfileId}
+        />
+      ) : (
+        "Nuevo evento"
+      )
+    ) : tab === "task" ? (
+      "Nueva tarea"
+    ) : tab === "bill" ? (
+      "Nuevo pago"
+    ) : (
+      "Nueva alarma"
+    );
 
   const modalSubtitle =
     tab === "event"
@@ -331,18 +341,17 @@ function QuickAddModalInner({
     setEvtEnd(minutesToTime(nextEndMins));
   };
 
-  const currentDurationMins = Math.max(
-    0,
-    timeToMinutes(evtEnd) - timeToMinutes(evtStart),
-  );
-
-  const applyQuickDuration = (minutes: number) => {
-    const nextEndMins = Math.min(
-      23 * 60 + 45,
-      timeToMinutes(evtStart) + minutes,
-    );
-    setEvtEnd(minutesToTime(nextEndMins));
-  };
+  const evtRepeatPreview =
+    evtRepeatEnabled && evtDate && evtRepeatUnit !== "year"
+      ? getRecurrencePreviewLabels({
+          startDate: evtDate,
+          interval: evtRepeatInterval,
+          unit: evtRepeatUnit,
+          days: evtCustomDays,
+          until: evtHasUntil ? evtUntilDate : null,
+          limit: 3,
+        })
+      : [];
 
   return (
     <Modal
@@ -370,42 +379,48 @@ function QuickAddModalInner({
                 Título del evento, actividad o cita{" "}
                 <span className="text-danger font-extrabold">*</span>
               </label>
-              <input
-                id="qa-evt-title"
-                type="text"
-                placeholder="Escribe nombre de evento, actividad o cita"
-                value={evtTitle}
-                onChange={(e) => setEvtTitle(e.target.value)}
-                className={INPUT_CLASS}
-                autoFocus
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="qa-evt-title"
+                  type="text"
+                  placeholder="Escribe nombre de evento, actividad o cita"
+                  value={evtTitle}
+                  onChange={(e) => setEvtTitle(e.target.value)}
+                  className={INPUT_CLASS}
+                  autoFocus
+                />
+                <VisualIconPopoverButton
+                  value={evtIcon}
+                  onChange={setEvtIcon}
+                  compact
+                  align="right"
+                />
+              </div>
             </div>
 
-            <div>
-              <label htmlFor="qa-evt-date" className={LABEL_CLASS}>
-                Fecha <span className="text-danger font-extrabold">*</span>
-              </label>
-              <DatePicker
-                id="qa-evt-date"
-                value={evtDate}
-                onChange={(nextDate) => {
-                  setEvtDate(nextDate);
-                  if (nextDate && evtCustomDays.length <= 1) {
-                    setEvtCustomDays([parseDateKey(nextDate).getDay()]);
-                  }
-                }}
-                ariaLabel="Fecha del evento"
-              />
-            </div>
-
+            {/* Bloque unificado de Fecha y Horario */}
             <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-foreground text-sm font-semibold">
-                  ¿Todo el día?
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground text-xs font-bold">
-                    {evtAllDay ? "Sí" : "No"}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1">
+                  <label htmlFor="qa-evt-date" className={LABEL_CLASS}>
+                    Fecha <span className="text-danger font-extrabold">*</span>
+                  </label>
+                  <DatePicker
+                    id="qa-evt-date"
+                    value={evtDate}
+                    onChange={(nextDate) => {
+                      setEvtDate(nextDate);
+                      if (nextDate && evtCustomDays.length <= 1) {
+                        setEvtCustomDays([parseDateKey(nextDate).getDay()]);
+                      }
+                    }}
+                    ariaLabel="Fecha del evento"
+                  />
+                </div>
+
+                <div className="border-border bg-background flex h-[42px] shrink-0 items-center justify-between gap-3 rounded-xl border px-3.5 sm:justify-start">
+                  <span className="text-foreground text-xs font-semibold">
+                    Todo el día
                   </span>
                   <Switch
                     checked={evtAllDay}
@@ -416,7 +431,7 @@ function QuickAddModalInner({
               </div>
 
               {!evtAllDay && (
-                <div className="border-border/70 mt-3 space-y-2.5 border-t pt-3">
+                <div className="border-border/70 mt-3 border-t pt-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="qa-evt-start" className={LABEL_CLASS}>
@@ -442,42 +457,11 @@ function QuickAddModalInner({
                       />
                     </div>
                   </div>
-
-                  {/* Accesos rápidos de duración */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-muted-foreground mr-1 text-[11px] font-semibold">
-                      Duración:
-                    </span>
-                    {[
-                      { label: "15m", mins: 15 },
-                      { label: "30m", mins: 30 },
-                      { label: "1h", mins: 60 },
-                      { label: "1.5h", mins: 90 },
-                      { label: "2h", mins: 120 },
-                    ].map((preset) => {
-                      const active = currentDurationMins === preset.mins;
-                      return (
-                        <button
-                          key={preset.mins}
-                          type="button"
-                          onClick={() => applyQuickDuration(preset.mins)}
-                          className={cn(
-                            "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums transition-all",
-                            active
-                              ? "border-primary/40 bg-primary-soft text-primary"
-                              : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
-                          )}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
               )}
             </div>
 
-            {/* Bloque unificado de Repetición (estilo Dragon Touch + píldoras táctiles) */}
+            {/* Bloque unificado de Repetición (estilo Google / Apple Calendar) */}
             <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-foreground text-sm font-semibold">
@@ -485,48 +469,98 @@ function QuickAddModalInner({
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground text-xs font-bold">
-                    {evtRecurrence !== "none" ? "Sí" : "No"}
+                    {evtRepeatEnabled ? "Sí" : "No"}
                   </span>
                   <Switch
-                    checked={evtRecurrence !== "none"}
-                    onChange={(checked) =>
-                      setEvtRecurrence(checked ? "weekly" : "none")
-                    }
+                    checked={evtRepeatEnabled}
+                    onChange={setEvtRepeatEnabled}
                     ariaLabel="¿Se repite?"
                   />
                 </div>
               </div>
 
-              {evtRecurrence !== "none" && (
+              {evtRepeatEnabled && (
                 <div className="border-border/70 mt-3 space-y-3 border-t pt-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: "daily", label: "Día" },
-                      { id: "weekly", label: "Semana" },
-                      { id: "monthly", label: "Mes" },
-                      { id: "yearly", label: "Año" },
-                    ].map((opt) => {
-                      const active = evtRecurrence === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setEvtRecurrence(opt.id)}
-                          aria-pressed={active}
-                          className={cn(
-                            "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-all",
-                            active
-                              ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                              : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-muted-foreground text-xs font-semibold">
+                      Cada
+                    </span>
+                    <div className="border-border bg-card inline-flex items-center gap-1 rounded-xl border p-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEvtRepeatInterval((v) => Math.max(1, v - 1))
+                        }
+                        disabled={evtRepeatInterval <= 1}
+                        aria-label="Reducir intervalo"
+                        className="text-foreground hover:bg-muted flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="text-foreground min-w-6 text-center text-sm font-bold tabular-nums">
+                        {evtRepeatInterval}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEvtRepeatInterval((v) => Math.min(30, v + 1))
+                        }
+                        aria-label="Aumentar intervalo"
+                        className="text-foreground hover:bg-muted flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          {
+                            id: "day",
+                            singular: "Día",
+                            plural: "Días",
+                          },
+                          {
+                            id: "week",
+                            singular: "Semana",
+                            plural: "Semanas",
+                          },
+                          {
+                            id: "month",
+                            singular: "Mes",
+                            plural: "Meses",
+                          },
+                          {
+                            id: "year",
+                            singular: "Año",
+                            plural: "Años",
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = evtRepeatUnit === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setEvtRepeatUnit(opt.id)}
+                            aria-pressed={active}
+                            className={cn(
+                              "cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition-all",
+                              active
+                                ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                                : "border-border bg-card text-muted-foreground hover:bg-card-hover hover:text-foreground",
+                            )}
+                          >
+                            {evtRepeatInterval === 1
+                              ? opt.singular
+                              : opt.plural}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {evtRecurrence === "weekly" && (
+                  {evtRepeatUnit === "week" && (
                     <div className="border-border/60 border-t pt-2.5">
                       <span className={LABEL_CLASS}>Días de la semana</span>
                       <div className="flex flex-wrap gap-1.5">
@@ -561,6 +595,13 @@ function QuickAddModalInner({
                         })}
                       </div>
                     </div>
+                  )}
+
+                  {evtRepeatPreview.length > 0 && (
+                    <p className="text-muted-foreground text-[11px] font-medium tabular-nums">
+                      <span className="font-semibold">Ej:</span>{" "}
+                      {evtRepeatPreview.join(" · ")}
+                    </p>
                   )}
 
                   {/* Fecha fin opcional de la repetición */}
@@ -603,108 +644,43 @@ function QuickAddModalInner({
               )}
             </div>
 
-            <div>
-              <label
-                htmlFor="qa-evt-rem"
-                className={cn(LABEL_CLASS, "inline-flex items-center gap-1.5")}
-              >
-                <span>Recordatorio</span>
-                <span aria-hidden="true">🔔</span>
-              </label>
-              <select
-                id="qa-evt-rem"
-                value={evtReminder}
-                onChange={(e) => setEvtReminder(e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="none">Sin recordatorio</option>
-                <option value="0">A la hora del evento</option>
-                <option value="10">10 minutos antes</option>
-                <option value="15">15 minutos antes</option>
-                <option value="30">30 minutos antes</option>
-                <option value="60">1 hora antes</option>
-              </select>
-            </div>
-
-            {/* Selector visual de Perfil(es) */}
-            <div className="border-border bg-surface/50 rounded-2xl border p-3.5">
-              <span className={LABEL_CLASS}>
-                Perfil <span className="text-danger font-extrabold">*</span>
-              </span>
-              <div className="flex flex-wrap gap-3.5 pt-1">
-                {profiles.map((p) => {
-                  const selected = evtProfiles.includes(p.id);
-                  const slot = getProfileSlotClasses(p.colorSlot);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => toggleEvtProfile(p.id)}
-                      aria-pressed={selected}
-                      className="group flex cursor-pointer flex-col items-center gap-1.5 focus:outline-none"
-                    >
-                      <div className="relative">
-                        <div
-                          className={cn(
-                            "flex h-12 w-12 items-center justify-center overflow-hidden rounded-full transition-all",
-                            slot.iconBg,
-                            selected
-                              ? "ring-primary ring-offset-surface ring-2 ring-offset-2"
-                              : "opacity-75 group-hover:opacity-100",
-                          )}
-                        >
-                          {p.customImage ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={p.customImage}
-                              alt={p.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <ProfileIcon name={p.icon} className="h-5 w-5" />
-                          )}
-                        </div>
-                        {selected && (
-                          <span className="bg-primary text-primary-foreground border-card absolute -top-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 shadow-xs">
-                            <Check className="h-3 w-3" strokeWidth={3} />
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={cn(
-                          "max-w-16 truncate text-xs transition-colors",
-                          selected
-                            ? "text-foreground font-bold"
-                            : "text-muted-foreground font-medium",
-                        )}
-                      >
-                        {p.name}
-                      </span>
-                    </button>
-                  );
-                })}
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="qa-evt-rem"
+                  className={cn(LABEL_CLASS, "flex items-center gap-1.5")}
+                >
+                  <Bell className="text-primary h-3.5 w-3.5 shrink-0" />
+                  <span>Recordatorio</span>
+                </label>
+                <select
+                  id="qa-evt-rem"
+                  value={evtReminder}
+                  onChange={(e) => setEvtReminder(e.target.value)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="none">Sin recordatorio</option>
+                  <option value="0">A la hora del evento</option>
+                  <option value="10">10 minutos antes</option>
+                  <option value="15">15 minutos antes</option>
+                  <option value="30">30 minutos antes</option>
+                  <option value="60">1 hora antes</option>
+                </select>
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="qa-evt-loc" className={LABEL_CLASS}>
-                Ubicación (opcional)
-              </label>
-              <input
-                id="qa-evt-loc"
-                type="text"
-                placeholder="Ej. Clínica Central, Colegio, Zoom..."
-                value={evtLocation}
-                onChange={(e) => setEvtLocation(e.target.value)}
-                className={INPUT_CLASS}
-              />
-            </div>
-
-            <div>
-              <span className={LABEL_CLASS}>
-                Ícono visual (opcional · si lo dejas vacío se asigna automático)
-              </span>
-              <VisualIconPicker value={evtIcon} onChange={setEvtIcon} compact />
+              <div>
+                <label htmlFor="qa-evt-loc" className={LABEL_CLASS}>
+                  Ubicación (opcional)
+                </label>
+                <input
+                  id="qa-evt-loc"
+                  type="text"
+                  placeholder="Ej. Clínica, Colegio, Zoom..."
+                  value={evtLocation}
+                  onChange={(e) => setEvtLocation(e.target.value)}
+                  className={INPUT_CLASS}
+                />
+              </div>
             </div>
 
             <div>
@@ -1101,5 +1077,162 @@ function QuickAddModalInner({
         )}
       </form>
     </Modal>
+  );
+}
+
+function ProfileAvatarMini({
+  profile,
+  size = "sm",
+}: {
+  profile: Profile;
+  size?: "sm" | "md";
+}) {
+  const slot = getProfileSlotClasses(profile.colorSlot);
+  return (
+    <span
+      className={cn(
+        "border-border/70 flex shrink-0 items-center justify-center overflow-hidden rounded-full border shadow-2xs",
+        size === "md" ? "h-10 w-10" : "h-6 w-6",
+        slot.iconBg,
+      )}
+    >
+      {profile.customImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={profile.customImage}
+          alt={profile.name}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <ProfileIcon
+          name={profile.icon}
+          className={size === "md" ? "h-4.5 w-4.5" : "h-3.5 w-3.5"}
+        />
+      )}
+    </span>
+  );
+}
+
+function EventProfileHeaderTitle({
+  profiles,
+  selectedProfile,
+  onSelect,
+}: {
+  profiles: Profile[];
+  selectedProfile: Profile;
+  onSelect: (profileId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const hasMultipleProfiles = profiles.length > 1;
+  const slot = getProfileSlotClasses(selectedProfile.colorSlot);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="relative shrink-0">
+        <ProfileAvatarMini profile={selectedProfile} size="md" />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "border-surface absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2",
+            slot.dot,
+          )}
+        />
+      </div>
+
+      <div className="min-w-0">
+        <span className="text-foreground block truncate text-base leading-tight font-bold tracking-tight sm:text-[17px]">
+          Nuevo evento
+        </span>
+
+        {!hasMultipleProfiles ? (
+          <span className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs font-medium">
+            <span>Para</span>
+            <span className="text-foreground truncate font-semibold">
+              {selectedProfile.name}
+            </span>
+          </span>
+        ) : (
+          <div ref={containerRef} className="relative mt-0.5 inline-flex">
+            <button
+              type="button"
+              onClick={() => setOpen((prev) => !prev)}
+              aria-expanded={open}
+              aria-haspopup="listbox"
+              aria-label={`Cambiar perfil del evento: ${selectedProfile.name}`}
+              className="text-muted-foreground hover:bg-muted/80 hover:text-foreground -ml-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-medium transition-colors"
+            >
+              <span>Para</span>
+              <span className="text-foreground max-w-36 truncate font-semibold">
+                {selectedProfile.name}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "text-muted-foreground h-3.5 w-3.5 shrink-0 transition-transform",
+                  open && "rotate-180",
+                )}
+              />
+            </button>
+
+            {open && (
+              <div
+                role="listbox"
+                aria-label="Seleccionar perfil"
+                className="border-border bg-card absolute top-full left-0 z-30 mt-1.5 min-w-52 rounded-2xl border p-1.5 shadow-xl"
+              >
+                {profiles.map((p) => {
+                  const active = p.id === selectedProfile.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        onSelect(p.id);
+                        setOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors",
+                        active
+                          ? "bg-primary-soft text-primary font-bold"
+                          : "text-foreground hover:bg-card-hover font-medium",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ProfileAvatarMini profile={p} size="sm" />
+                        <span className="truncate">{p.name}</span>
+                      </span>
+                      {active && <Check className="h-4 w-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

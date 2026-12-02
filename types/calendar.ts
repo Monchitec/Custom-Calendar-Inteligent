@@ -2,6 +2,8 @@ import type { CalendarColorSlot, ProfileColorSlot } from "./theme";
 
 export type CalendarView = "month" | "week" | "agenda" | "day";
 
+export type RecurrenceUnit = "day" | "week" | "month" | "year";
+
 export type BaseRecurrenceFrequency =
   | "none"
   | "daily"
@@ -10,7 +12,11 @@ export type BaseRecurrenceFrequency =
   | "biweekly"
   | "monthly"
   | "yearly"
-  | `days:${string}`;
+  | `days:${string}`
+  | `biweekly_days:${string}`
+  | `cycle:${number}:${number}:${string}`
+  | `every:${number}:${RecurrenceUnit}`
+  | `every:${number}:week:${string}`;
 
 export type RecurrenceFrequency =
   | BaseRecurrenceFrequency

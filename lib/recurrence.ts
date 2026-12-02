@@ -5,15 +5,19 @@ import type {
   Profile,
   ProjectedCalendarItem,
   RecurrenceFrequency,
+  RecurrenceUnit,
 } from "@/types/calendar";
 import type { Checklist, TaskItem } from "@/types/tasks";
 import {
   addDays,
+  addDaysToKey,
   clampDayOfMonth,
   daysBetweenKeys,
+  formatDateWithWeekday,
   formatShortDate,
   getMonthKeyFromDateKey,
   parseDateKey,
+  startOfWeekMonday,
   toDateKey,
 } from "./dates";
 
@@ -70,11 +74,220 @@ export function isCustomDaysRecurrence(rec: string): rec is `days:${string}` {
   return splitRecurrence(rec).base.startsWith("days:");
 }
 
+export function isBiweeklyDaysRecurrence(
+  rec: string,
+): rec is `biweekly_days:${string}` {
+  return splitRecurrence(rec).base.startsWith("biweekly_days:");
+}
+
+export function isCycleRecurrence(
+  rec: string,
+): rec is `cycle:${number}:${number}:${string}` {
+  return splitRecurrence(rec).base.startsWith("cycle:");
+}
+
+export function parseCycleRecurrence(rec: string): {
+  onWeeks: number;
+  offWeeks: number;
+  days: number[];
+} | null {
+  const { base } = splitRecurrence(rec);
+  if (!base.startsWith("cycle:")) return null;
+  const parts = base.slice(6).split(":");
+  if (parts.length < 3) return null;
+  const onWeeks = Math.max(1, Math.min(12, Math.floor(Number(parts[0]) || 1)));
+  const offWeeks = Math.max(1, Math.min(12, Math.floor(Number(parts[1]) || 1)));
+  const days = parts[2]
+    .split(",")
+    .map((n) => Number(n))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  return { onWeeks, offWeeks, days };
+}
+
+export function encodeCycleRecurrence(
+  onWeeks: number,
+  offWeeks: number,
+  days: number[],
+): `cycle:${number}:${number}:${string}` {
+  const safeOn = Math.max(1, Math.min(12, Math.floor(onWeeks)));
+  const safeOff = Math.max(1, Math.min(12, Math.floor(offWeeks)));
+  const unique = Array.from(new Set(days.filter((d) => d >= 0 && d <= 6))).sort(
+    (a, b) => a - b,
+  );
+  return `cycle:${safeOn}:${safeOff}:${unique.join(",")}`;
+}
+
+export function isEveryRecurrence(
+  rec: string,
+): rec is
+  | `every:${number}:${RecurrenceUnit}`
+  | `every:${number}:week:${string}` {
+  return splitRecurrence(rec).base.startsWith("every:");
+}
+
+export function parseEveryRecurrence(rec: string): {
+  interval: number;
+  unit: RecurrenceUnit;
+  days: number[];
+} | null {
+  const { base } = splitRecurrence(rec);
+  if (!base.startsWith("every:")) return null;
+  const parts = base.slice(6).split(":");
+  if (parts.length < 2) return null;
+  const interval = Math.max(1, Math.min(99, Math.floor(Number(parts[0]) || 1)));
+  const unitRaw = parts[1];
+  if (
+    unitRaw !== "day" &&
+    unitRaw !== "week" &&
+    unitRaw !== "month" &&
+    unitRaw !== "year"
+  ) {
+    return null;
+  }
+  const days =
+    unitRaw === "week" && parts[2]
+      ? parts[2]
+          .split(",")
+          .map((n) => Number(n))
+          .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+      : [];
+  return { interval, unit: unitRaw, days };
+}
+
+export function encodeIntervalRecurrence(params: {
+  interval: number;
+  unit: RecurrenceUnit;
+  days?: number[];
+  eventDow?: number;
+}): BaseRecurrenceFrequency {
+  const safeInterval = Math.max(
+    1,
+    Math.min(99, Math.floor(params.interval) || 1),
+  );
+  const { unit } = params;
+
+  if (unit === "day") {
+    return safeInterval === 1 ? "daily" : `every:${safeInterval}:day`;
+  }
+  if (unit === "month") {
+    return safeInterval === 1 ? "monthly" : `every:${safeInterval}:month`;
+  }
+  if (unit === "year") {
+    return safeInterval === 1 ? "yearly" : `every:${safeInterval}:year`;
+  }
+
+  // unit === "week"
+  const uniqueDays = Array.from(
+    new Set((params.days ?? []).filter((d) => d >= 0 && d <= 6)),
+  ).sort((a, b) => a - b);
+  const matchesOnlyEventDay =
+    uniqueDays.length === 0 ||
+    (params.eventDow !== undefined &&
+      uniqueDays.length === 1 &&
+      uniqueDays[0] === params.eventDow);
+
+  if (safeInterval === 1) {
+    return matchesOnlyEventDay ? "weekly" : `days:${uniqueDays.join(",")}`;
+  }
+  if (safeInterval === 2) {
+    return matchesOnlyEventDay
+      ? "biweekly"
+      : `biweekly_days:${uniqueDays.join(",")}`;
+  }
+  return uniqueDays.length > 0
+    ? `every:${safeInterval}:week:${uniqueDays.join(",")}`
+    : `every:${safeInterval}:week`;
+}
+
+export function parseRecurrenceToInterval(
+  rec: string,
+  fallbackDow: number,
+): {
+  enabled: boolean;
+  interval: number;
+  unit: RecurrenceUnit;
+  days: number[];
+} {
+  const { base } = splitRecurrence(rec);
+  if (base === "none") {
+    return { enabled: false, interval: 1, unit: "week", days: [fallbackDow] };
+  }
+  if (base === "daily") {
+    return { enabled: true, interval: 1, unit: "day", days: [fallbackDow] };
+  }
+  if (base === "weekdays") {
+    return { enabled: true, interval: 1, unit: "week", days: [1, 2, 3, 4, 5] };
+  }
+  if (base === "weekly") {
+    return { enabled: true, interval: 1, unit: "week", days: [fallbackDow] };
+  }
+  if (base === "biweekly") {
+    return { enabled: true, interval: 2, unit: "week", days: [fallbackDow] };
+  }
+  if (base === "monthly") {
+    return { enabled: true, interval: 1, unit: "month", days: [fallbackDow] };
+  }
+  if (base === "yearly") {
+    return { enabled: true, interval: 1, unit: "year", days: [fallbackDow] };
+  }
+  if (base.startsWith("days:")) {
+    const days = parseCustomRecurrenceDays(base);
+    return {
+      enabled: true,
+      interval: 1,
+      unit: "week",
+      days: days.length > 0 ? days : [fallbackDow],
+    };
+  }
+  if (base.startsWith("biweekly_days:")) {
+    const days = parseCustomRecurrenceDays(base);
+    return {
+      enabled: true,
+      interval: 2,
+      unit: "week",
+      days: days.length > 0 ? days : [fallbackDow],
+    };
+  }
+  if (base.startsWith("every:")) {
+    const parsed = parseEveryRecurrence(base);
+    if (parsed) {
+      return {
+        enabled: true,
+        interval: parsed.interval,
+        unit: parsed.unit,
+        days: parsed.days.length > 0 ? parsed.days : [fallbackDow],
+      };
+    }
+  }
+  if (base.startsWith("cycle:")) {
+    const parsed = parseCycleRecurrence(base);
+    if (parsed) {
+      return {
+        enabled: true,
+        interval: parsed.onWeeks + parsed.offWeeks,
+        unit: "week",
+        days: parsed.days.length > 0 ? parsed.days : [fallbackDow],
+      };
+    }
+  }
+  return { enabled: true, interval: 1, unit: "week", days: [fallbackDow] };
+}
+
 export function parseCustomRecurrenceDays(rec: string): number[] {
   const { base } = splitRecurrence(rec);
-  if (!base.startsWith("days:")) return [];
-  return base
-    .slice(5)
+  if (base.startsWith("cycle:")) {
+    return parseCycleRecurrence(base)?.days ?? [];
+  }
+  if (base.startsWith("every:")) {
+    return parseEveryRecurrence(base)?.days ?? [];
+  }
+  const raw = base.startsWith("days:")
+    ? base.slice(5)
+    : base.startsWith("biweekly_days:")
+      ? base.slice(14)
+      : "";
+  if (!raw) return [];
+  return raw
     .split(",")
     .map((n) => Number(n))
     .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
@@ -85,6 +298,15 @@ export function encodeCustomRecurrenceDays(days: number[]): `days:${string}` {
     (a, b) => a - b,
   );
   return `days:${unique.join(",")}`;
+}
+
+export function encodeBiweeklyRecurrenceDays(
+  days: number[],
+): `biweekly_days:${string}` {
+  const unique = Array.from(new Set(days.filter((d) => d >= 0 && d <= 6))).sort(
+    (a, b) => a - b,
+  );
+  return `biweekly_days:${unique.join(",")}`;
 }
 
 export function formatRecurrenceLabel(rec: string): string {
@@ -104,6 +326,52 @@ export function formatRecurrenceLabel(rec: string): string {
       );
       baseLabel = `Cada ${ordered.join(", ")}`;
     }
+  } else if (base.startsWith("biweekly_days:")) {
+    const days = parseCustomRecurrenceDays(base);
+    if (days.length > 0) {
+      const ordered = MONDAY_FIRST_DAYS.filter((d) => days.includes(d.dow)).map(
+        (d) => DAY_SHORT_BY_DOW[d.dow],
+      );
+      baseLabel = `Cada 2 sem. · ${ordered.join(", ")}`;
+    }
+  } else if (base.startsWith("cycle:")) {
+    const parsed = parseCycleRecurrence(base);
+    if (parsed && parsed.days.length > 0) {
+      const ordered = MONDAY_FIRST_DAYS.filter((d) =>
+        parsed.days.includes(d.dow),
+      ).map((d) => DAY_SHORT_BY_DOW[d.dow]);
+      const pattern =
+        parsed.onWeeks === 1 && parsed.offWeeks === 1
+          ? "Cada 2 sem."
+          : `${parsed.onWeeks} sem. sí / ${parsed.offWeeks} no`;
+      baseLabel = `${pattern} · ${ordered.join(", ")}`;
+    }
+  } else if (base.startsWith("every:")) {
+    const parsed = parseEveryRecurrence(base);
+    if (parsed) {
+      const { interval, unit, days } = parsed;
+      if (unit === "day") {
+        baseLabel = interval === 1 ? "Todos los días" : `Cada ${interval} días`;
+      } else if (unit === "month") {
+        baseLabel = interval === 1 ? "Cada mes" : `Cada ${interval} meses`;
+      } else if (unit === "year") {
+        baseLabel = interval === 1 ? "Cada año" : `Cada ${interval} años`;
+      } else if (unit === "week") {
+        const prefix =
+          interval === 1 ? "Cada semana" : `Cada ${interval} semanas`;
+        if (days.length > 0) {
+          const ordered = MONDAY_FIRST_DAYS.filter((d) =>
+            days.includes(d.dow),
+          ).map((d) => DAY_SHORT_BY_DOW[d.dow]);
+          baseLabel =
+            interval === 1
+              ? `Cada ${ordered.join(", ")}`
+              : `Cada ${interval} sem. · ${ordered.join(", ")}`;
+        } else {
+          baseLabel = prefix;
+        }
+      }
+    }
   }
   if (baseLabel === "No se repite" || !until) return baseLabel;
   return `${baseLabel} · hasta ${formatShortDate(until)}`;
@@ -118,6 +386,60 @@ export function projectEventOccurrences(
   if (!event.excludedDates || event.excludedDates.length === 0) return raw;
   const excluded = new Set(event.excludedDates);
   return raw.filter((d) => !excluded.has(d));
+}
+
+export function getRecurrencePreviewLabels(params: {
+  startDate: string;
+  interval: number;
+  unit: RecurrenceUnit;
+  days: number[];
+  until?: string | null;
+  limit?: number;
+}): string[] {
+  const { startDate, interval, unit, days, until, limit = 3 } = params;
+  if (!startDate || unit === "year") return [];
+
+  const eventDow = parseDateKey(startDate).getDay();
+  const base = encodeIntervalRecurrence({
+    interval,
+    unit,
+    days: days.length > 0 ? days : [eventDow],
+    eventDow,
+  });
+  const recurrence = encodeRecurrenceWithUntil(base, until);
+
+  const safeInterval = Math.max(1, interval);
+  const lookaheadDays =
+    unit === "day"
+      ? safeInterval * (limit + 2)
+      : unit === "week"
+        ? safeInterval * 7 * (limit + 2) + 7
+        : safeInterval * 32 * (limit + 1);
+
+  const rangeEndKey = addDaysToKey(startDate, lookaheadDays);
+  const dummyEvent: CalendarEvent = {
+    id: "__preview__",
+    title: "",
+    date: startDate,
+    allDay: true,
+    profileId: "",
+    recurrence,
+    reminderMinutes: null,
+  };
+
+  const dates = projectEventOccurrences(dummyEvent, startDate, rangeEndKey).slice(
+    0,
+    limit,
+  );
+  const startYear = startDate.slice(0, 4);
+
+  return dates.map((d) => {
+    if (unit === "month") {
+      const baseShort = formatShortDate(d);
+      return d.slice(0, 4) !== startYear ? `${baseShort} ${d.slice(0, 4)}` : baseShort;
+    }
+    return formatDateWithWeekday(d);
+  });
 }
 
 function projectEventOccurrencesRaw(
@@ -156,6 +478,151 @@ function projectEventOccurrencesRaw(
       const key = toDateKey(cursor);
       if (key >= event.date && customDays.includes(cursor.getDay())) {
         results.push(key);
+      }
+      cursor = addDays(cursor, 1);
+    }
+    return results;
+  }
+
+  if (isEveryRecurrence(base)) {
+    const parsed = parseEveryRecurrence(base);
+    if (!parsed) return results;
+    const { interval, unit, days } = parsed;
+
+    if (unit === "day") {
+      let cursor = start < rangeStart ? new Date(rangeStart) : new Date(start);
+      while (cursor <= rangeEnd) {
+        const key = toDateKey(cursor);
+        const diff = daysBetweenKeys(event.date, key);
+        if (diff >= 0 && diff % interval === 0) {
+          results.push(key);
+        }
+        cursor = addDays(cursor, 1);
+      }
+      return results;
+    }
+
+    if (unit === "week") {
+      const customDays = days.length > 0 ? days : [start.getDay()];
+      const startWeekMon = startOfWeekMonday(start);
+      const firstWeekEnd = addDays(startWeekMon, 6);
+      let hasMatchInStartWeek = false;
+      let probe = new Date(start);
+      while (probe <= firstWeekEnd) {
+        if (customDays.includes(probe.getDay())) {
+          hasMatchInStartWeek = true;
+          break;
+        }
+        probe = addDays(probe, 1);
+      }
+      const anchorWeekMonKey = toDateKey(
+        hasMatchInStartWeek ? startWeekMon : addDays(startWeekMon, 7),
+      );
+
+      let cursor = start < rangeStart ? new Date(rangeStart) : new Date(start);
+      while (cursor <= rangeEnd) {
+        const key = toDateKey(cursor);
+        if (key >= event.date && customDays.includes(cursor.getDay())) {
+          const cursorWeekMonKey = toDateKey(startOfWeekMonday(cursor));
+          const weeksDiff = Math.round(
+            daysBetweenKeys(anchorWeekMonKey, cursorWeekMonKey) / 7,
+          );
+          if (weeksDiff >= 0 && weeksDiff % interval === 0) {
+            results.push(key);
+          }
+        }
+        cursor = addDays(cursor, 1);
+      }
+      return results;
+    }
+
+    if (unit === "month") {
+      const startDay = start.getDate();
+      const startMonthTotal = start.getFullYear() * 12 + start.getMonth();
+      let y = Math.max(start.getFullYear(), rangeStart.getFullYear());
+      let m = y === rangeStart.getFullYear() ? rangeStart.getMonth() : 0;
+      const endYear = rangeEnd.getFullYear();
+      const endMonth = rangeEnd.getMonth();
+
+      while (y < endYear || (y === endYear && m <= endMonth)) {
+        const delta = y * 12 + m - startMonthTotal;
+        if (delta >= 0 && delta % interval === 0) {
+          const candidate = clampDayOfMonth(y, m, startDay);
+          if (
+            candidate >= event.date &&
+            candidate >= rangeStartKey &&
+            candidate <= effectiveRangeEndKey
+          ) {
+            results.push(candidate);
+          }
+        }
+        m += 1;
+        if (m > 11) {
+          m = 0;
+          y += 1;
+        }
+      }
+      return results;
+    }
+
+    if (unit === "year") {
+      const startYear = start.getFullYear();
+      const startMonth = start.getMonth();
+      const startDay = start.getDate();
+      for (
+        let y = Math.max(startYear, rangeStart.getFullYear());
+        y <= rangeEnd.getFullYear();
+        y += 1
+      ) {
+        if ((y - startYear) % interval === 0) {
+          const candidate = clampDayOfMonth(y, startMonth, startDay);
+          if (
+            candidate >= event.date &&
+            candidate >= rangeStartKey &&
+            candidate <= effectiveRangeEndKey
+          ) {
+            results.push(candidate);
+          }
+        }
+      }
+      return results;
+    }
+  }
+
+  if (isBiweeklyDaysRecurrence(base) || isCycleRecurrence(base)) {
+    const cycle = isCycleRecurrence(base)
+      ? parseCycleRecurrence(base)
+      : { onWeeks: 1, offWeeks: 1, days: parseCustomRecurrenceDays(base) };
+    if (!cycle || cycle.days.length === 0) return results;
+
+    const { onWeeks, offWeeks, days: customDays } = cycle;
+    const cycleLength = onWeeks + offWeeks;
+    const startWeekMon = startOfWeekMonday(start);
+    const firstWeekEnd = addDays(startWeekMon, 6);
+    let hasMatchInStartWeek = false;
+    let probe = new Date(start);
+    while (probe <= firstWeekEnd) {
+      if (customDays.includes(probe.getDay())) {
+        hasMatchInStartWeek = true;
+        break;
+      }
+      probe = addDays(probe, 1);
+    }
+    const anchorWeekMonKey = toDateKey(
+      hasMatchInStartWeek ? startWeekMon : addDays(startWeekMon, 7),
+    );
+
+    let cursor = start < rangeStart ? new Date(rangeStart) : new Date(start);
+    while (cursor <= rangeEnd) {
+      const key = toDateKey(cursor);
+      if (key >= event.date && customDays.includes(cursor.getDay())) {
+        const cursorWeekMonKey = toDateKey(startOfWeekMonday(cursor));
+        const weeksDiff = Math.round(
+          daysBetweenKeys(anchorWeekMonKey, cursorWeekMonKey) / 7,
+        );
+        if (weeksDiff >= 0 && weeksDiff % cycleLength < onWeeks) {
+          results.push(key);
+        }
       }
       cursor = addDays(cursor, 1);
     }
