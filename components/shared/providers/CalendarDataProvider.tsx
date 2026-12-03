@@ -1263,11 +1263,33 @@ export function CalendarDataProvider({
   const [notifNow, setNotifNow] = useState<Date | null>(null);
 
   useEffect(() => {
-    setNotifNow(new Date());
+    if (!hydrated || !authUserId) return;
+    try {
+      const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (detectedTz && stateRef.current.preferences.timeZone !== detectedTz) {
+        const nextPrefs = {
+          ...stateRef.current.preferences,
+          timeZone: detectedTz,
+        };
+        setState((prev) => ({ ...prev, preferences: nextPrefs }));
+        void dbUpdateSettings({ preferences: nextPrefs });
+      }
+    } catch {
+      // Ignorar si el navegador no expone zona horaria IANA
+    }
+  }, [hydrated, authUserId]);
+
+  useEffect(() => {
+    const initId = window.setTimeout(() => {
+      setNotifNow(new Date());
+    }, 0);
     const id = window.setInterval(() => {
       setNotifNow(new Date());
     }, 60_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(initId);
+      window.clearInterval(id);
+    };
   }, []);
 
   const {

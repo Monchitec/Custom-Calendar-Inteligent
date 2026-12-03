@@ -39,4 +39,6 @@ export interface ReminderPreferences {
   browserNotificationsEnabled: boolean;
   /** Módulos ocultos por el usuario en la barra lateral (Calendario siempre visible) */
   hiddenModules?: AppModuleId[];
+  /** Zona horaria IANA detectada automáticamente del dispositivo (ej. America/Los_Angeles) */
+  timeZone?: string;
 }

@@ -42,20 +42,44 @@ interface PushSubRow extends StoredPushSubscription {
   user_id: string;
 }
 
-function getZonedNow(timeZone: string): {
+interface AppSettingsRow {
+  user_id: string;
+  preferences: { timeZone?: string } | null;
+}
+
+function getZonedNow(
+  timeZone: string,
+  fallbackTimeZone: string,
+): {
+  resolvedTimeZone: string;
   dateKey: string;
   nowMinutes: number;
   hhmm: string;
 } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(new Date());
+  let resolvedTimeZone = timeZone;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: resolvedTimeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+  } catch {
+    resolvedTimeZone = fallbackTimeZone;
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: resolvedTimeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+  }
 
   const get = (type: string) =>
     parts.find((p) => p.type === type)?.value ?? "00";
@@ -69,6 +93,7 @@ function getZonedNow(timeZone: string): {
   const mm = String(minuteNum).padStart(2, "0");
 
   return {
+    resolvedTimeZone,
     dateKey: `${year}-${month}-${day}`,
     nowMinutes: hourNum * 60 + minuteNum,
     hhmm: `${hh}:${mm}`,
@@ -140,33 +165,38 @@ async function runReminders(request: Request) {
     );
   }
 
-  const timeZone = process.env.APP_TIMEZONE?.trim() || DEFAULT_TIMEZONE;
-  const { dateKey, nowMinutes, hhmm } = getZonedNow(timeZone);
+  const defaultTimeZone = process.env.APP_TIMEZONE?.trim() || DEFAULT_TIMEZONE;
+  const twoDaysAgoIso = new Date(
+    Date.now() - 2 * 24 * 60 * 60 * 1000,
+  ).toISOString();
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
   });
 
-  const [eventsRes, profilesRes, subsRes, sentRes] = await Promise.all([
-    supabase
-      .from("events")
-      .select(
-        "id, user_id, title, date, start_time, end_time, all_day, profile_id, location, notes, recurrence, reminder_minutes, completed, excluded_dates",
-      )
-      .eq("all_day", false)
-      .not("start_time", "is", null)
-      .not("reminder_minutes", "is", null),
-    supabase
-      .from("profiles")
-      .select("id, user_id, name, email, email_notifications"),
-    supabase
-      .from("push_subscriptions")
-      .select("user_id, endpoint, p256dh, auth"),
-    supabase
-      .from("notifications")
-      .select("id")
-      .like("id", `ntf:evt:%:${dateKey}:%`),
-  ]);
+  const [eventsRes, profilesRes, subsRes, sentRes, settingsRes] =
+    await Promise.all([
+      supabase
+        .from("events")
+        .select(
+          "id, user_id, title, date, start_time, end_time, all_day, profile_id, location, notes, recurrence, reminder_minutes, completed, excluded_dates",
+        )
+        .eq("all_day", false)
+        .not("start_time", "is", null)
+        .not("reminder_minutes", "is", null),
+      supabase
+        .from("profiles")
+        .select("id, user_id, name, email, email_notifications"),
+      supabase
+        .from("push_subscriptions")
+        .select("user_id, endpoint, p256dh, auth"),
+      supabase
+        .from("notifications")
+        .select("id")
+        .like("id", "ntf:evt:%")
+        .gte("timestamp", twoDaysAgoIso),
+      supabase.from("app_settings").select("user_id, preferences"),
+    ]);
 
   if (eventsRes.error) {
     return NextResponse.json(
@@ -178,9 +208,27 @@ async function runReminders(request: Request) {
   const events = (eventsRes.data ?? []) as EventRow[];
   const profiles = (profilesRes.data ?? []) as ProfileRow[];
   const subs = (subsRes.data ?? []) as PushSubRow[];
+  const settingsRows = (settingsRes.data ?? []) as AppSettingsRow[];
   const alreadySentIds = new Set(
     ((sentRes.data ?? []) as Array<{ id: string }>).map((r) => r.id),
   );
+
+  const tzByUser = new Map<string, string>();
+  for (const s of settingsRows) {
+    const tz = s.preferences?.timeZone?.trim();
+    if (tz) tzByUser.set(s.user_id, tz);
+  }
+
+  const zonedCache = new Map<string, ReturnType<typeof getZonedNow>>();
+  const getUserZonedNow = (userId: string) => {
+    const tz = tzByUser.get(userId) || defaultTimeZone;
+    let cached = zonedCache.get(tz);
+    if (!cached) {
+      cached = getZonedNow(tz, defaultTimeZone);
+      zonedCache.set(tz, cached);
+    }
+    return cached;
+  };
 
   const profileById = new Map(profiles.map((p) => [p.id, p]));
   const subsByUser = new Map<string, StoredPushSubscription[]>();
@@ -202,6 +250,8 @@ async function runReminders(request: Request) {
     if (row.completed || !row.start_time || row.reminder_minutes === null) {
       continue;
     }
+
+    const { dateKey, nowMinutes } = getUserZonedNow(row.user_id);
 
     const event: CalendarEvent = {
       id: row.id,
@@ -327,12 +377,16 @@ async function runReminders(request: Request) {
       .in("endpoint", expiredEndpoints);
   }
 
+  const fallbackNow = getZonedNow(defaultTimeZone, DEFAULT_TIMEZONE);
+  const detectedZones = Array.from(new Set(tzByUser.values()));
+
   return NextResponse.json(
     {
       ok: true,
-      timeZone,
-      dateKey,
-      time: hhmm,
+      defaultTimeZone: fallbackNow.resolvedTimeZone,
+      userTimeZones: detectedZones,
+      dateKey: fallbackNow.dateKey,
+      time: fallbackNow.hhmm,
       checkedEvents: events.length,
       triggered,
       pushSent,

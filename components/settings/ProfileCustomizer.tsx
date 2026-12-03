@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   Edit3,
+  Globe,
   GripVertical,
   ImagePlus,
   Mail,
@@ -23,6 +24,7 @@ import {
   ProfileIcon,
 } from "@/components/shared/ui/ProfileIcon";
 import { Switch } from "@/components/shared/ui/Switch";
+import { useClock } from "@/hooks/useClock";
 import { cn } from "@/lib/cn";
 import { compressIconImage } from "@/lib/imageUpload";
 import { readStorage, writeStorage } from "@/lib/storage";
@@ -33,13 +35,19 @@ import type { ProfileColorSlot } from "@/types/theme";
 
 const MAX_PROFILE_NAME_LENGTH = 40;
 
-type ProfileTableColumnKey = "profile" | "currency" | "email" | "phone";
+type ProfileTableColumnKey =
+  | "profile"
+  | "currency"
+  | "email"
+  | "phone"
+  | "timezone";
 
 const DEFAULT_PROFILE_COLUMNS: ProfileTableColumnKey[] = [
   "profile",
   "currency",
   "email",
   "phone",
+  "timezone",
 ];
 
 const PROFILE_COLS_STORAGE_KEY = "calendario_profiles_cols_v1";
@@ -448,12 +456,30 @@ const INITIAL_CREATE_VALUES: ProfileFormValues = {
 export function ProfileCustomizer() {
   const {
     profiles,
+    preferences,
     addProfile,
     updateProfile,
     setPrimaryProfile,
     deleteProfile,
     toggleProfileVisibility,
   } = useCalendarData();
+  const clock = useClock();
+
+  const detectedTimeZone =
+    preferences.timeZone ||
+    (clock.ready
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : undefined);
+
+  const localTimeLabel =
+    clock.ready && detectedTimeZone
+      ? new Intl.DateTimeFormat("es-PE", {
+          timeZone: detectedTimeZone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        }).format(clock.now)
+      : "";
 
   const primaryProfileId =
     profiles.find((p) => p.isPrimary)?.id ?? profiles[0]?.id ?? "";
@@ -665,6 +691,7 @@ export function ProfileCustomizer() {
                     currency: "Moneda",
                     email: "Correo",
                     phone: "Teléfono",
+                    timezone: "Zona horaria",
                   };
 
                   return (
@@ -831,6 +858,32 @@ export function ProfileCustomizer() {
                               <Phone className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                               <span>{profile.phone}</span>
                             </span>
+                          ) : (
+                            <span className="text-muted-foreground/50 text-xs">
+                              —
+                            </span>
+                          )}
+                        </td>
+                      );
+
+                    case "timezone":
+                      return (
+                        <td
+                          key="timezone"
+                          className="px-3 py-3.5 text-center whitespace-nowrap"
+                        >
+                          {detectedTimeZone ? (
+                            <div className="inline-flex flex-col items-center">
+                              <span className="text-foreground inline-flex items-center gap-1 text-xs font-semibold">
+                                <Globe className="text-primary h-3.5 w-3.5 shrink-0" />
+                                <span>{detectedTimeZone.replace(/_/g, " ")}</span>
+                              </span>
+                              {localTimeLabel && (
+                                <span className="text-muted-foreground mt-0.5 text-[11px] font-medium tabular-nums">
+                                  {localTimeLabel}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-muted-foreground/50 text-xs">
                               —
