@@ -379,6 +379,11 @@ async function runReminders(request: Request) {
 
   const fallbackNow = getZonedNow(defaultTimeZone, DEFAULT_TIMEZONE);
   const detectedZones = Array.from(new Set(tzByUser.values()));
+  const queryErrors: Record<string, string> = {};
+  if (profilesRes.error) queryErrors.profiles = profilesRes.error.message;
+  if (subsRes.error) queryErrors.push_subscriptions = subsRes.error.message;
+  if (sentRes.error) queryErrors.notifications = sentRes.error.message;
+  if (settingsRes.error) queryErrors.app_settings = settingsRes.error.message;
 
   return NextResponse.json(
     {
@@ -388,9 +393,13 @@ async function runReminders(request: Request) {
       dateKey: fallbackNow.dateKey,
       time: fallbackNow.hhmm,
       checkedEvents: events.length,
+      subsCount: subs.length,
+      pushReady,
+      mailReady: Boolean(mail),
       triggered,
       pushSent,
       emailsSent,
+      ...(Object.keys(queryErrors).length > 0 ? { queryErrors } : {}),
     },
     {
       headers: {
