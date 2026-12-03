@@ -488,26 +488,6 @@ export function CalendarDataProvider({
           link: "/",
         });
 
-        const notif: NotificationItem = {
-          id: `ntf:${remKey}`,
-          title: `Recordatorio: ${event.title}`,
-          body,
-          timestamp: now.toISOString(),
-          read: false,
-          kind: "event",
-          link: `/?event=${event.id}`,
-        };
-        const alreadySynced = stateRef.current.notifications.some(
-          (n) => n.id === notif.id,
-        );
-        if (!alreadySynced) {
-          void dbInsertNotification(notif);
-        }
-        setState((prev) => ({
-          ...prev,
-          notifications: prependUniqueNotification(prev.notifications, notif),
-        }));
-
         if (
           state.preferences.browserNotificationsEnabled &&
           typeof window !== "undefined" &&
@@ -517,26 +497,24 @@ export function CalendarDataProvider({
           new window.Notification(`Recordatorio: ${event.title}`, { body });
         }
 
-        const eventProfile = state.profiles.find(
-          (p) => p.id === event.profileId,
-        );
-        if (
-          !alreadySynced &&
-          eventProfile?.email &&
-          eventProfile.emailNotifications
-        ) {
-          void fetch("/api/notifications/email", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              to: eventProfile.email,
-              subject: `Recordatorio: ${event.title}`,
-              eventTitle: event.title,
-              body,
-              profileName: eventProfile.name,
-              location: event.location,
-            }),
-          }).catch(() => {});
+        // Si no hay Supabase configurado (modo solo local), guardar notificación local.
+        // En producción con Supabase, el Cron del servidor (/api/cron/reminders)
+        // es el único encargado de insertar en `notifications`, enviar Web Push y enviar Correo,
+        // evitando correos duplicados y carreras entre pestañas abiertas y el servidor.
+        if (!isSupabaseConfigured()) {
+          const notif: NotificationItem = {
+            id: `ntf:${remKey}`,
+            title: `Recordatorio: ${event.title}`,
+            body,
+            timestamp: now.toISOString(),
+            read: false,
+            kind: "event",
+            link: `/?event=${event.id}`,
+          };
+          setState((prev) => ({
+            ...prev,
+            notifications: prependUniqueNotification(prev.notifications, notif),
+          }));
         }
       }
 
